@@ -4,7 +4,7 @@
 
 import { endedWithoutStatus, hasEntryResponse } from "./format.js";
 import { groupFolderId } from "./groupMenu.js";
-import { normalizeHosts } from "./hosts.js";
+import { mismatchedHostLabel, normalizeHost, normalizeHosts } from "./hosts.js";
 import { buildUrlContextForest, collectUrlFolderIds, findUrlAncestorIds } from "./urlContext.js";
 
 /** Entries a list shows before its "earlier entries" row. */
@@ -12,14 +12,34 @@ export const WINDOW = 10;
 /** Entries one "Show more" click reveals. */
 export const STEP = 50;
 
+const byHostName = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
+
+// Distinct entries' hosts in `rows` that differ from `groupHost`, sorted by
+// full normalized host with each entry's compact chip label.
+function hiddenExtraHostsIn(rows, groupHost) {
+  if (!groupHost) return [];
+  const seen = new Set();
+  const out = [];
+  for (const row of rows) {
+    const label = mismatchedHostLabel(row.entry.Host, groupHost);
+    if (!label) continue;
+    const host = normalizeHost(row.entry.Host);
+    if (seen.has(host)) continue;
+    seen.add(host);
+    out.push({ host, label });
+  }
+  return out.sort((a, b) => byHostName(a.host, b.host));
+}
+
 // The last `shown` rows of one list, preceded by an "earlier" row. The
 // window widens so the selected entry is never hidden.
-function windowed(rows, list, depth, shown, label, selectedEntryId) {
+function windowed(rows, list, depth, shown, label, selectedEntryId, hostGroupHost = null) {
   const selected = rows.findIndex((row) => row.entry.ID === selectedEntryId);
   const hidden = Math.max(0, Math.min(rows.length - shown, selected < 0 ? Infinity : selected));
   const last = rows.slice(hidden).map((row) => ({ ...row, depth, list, label }));
   if (!hidden) return last;
-  return [{ kind: "more", list, hidden, total: rows.length, depth }, ...last];
+  const hiddenExtraHosts = hiddenExtraHostsIn(rows.slice(0, hidden), hostGroupHost);
+  return [{ kind: "more", list, hidden, total: rows.length, depth, hiddenExtraHosts }, ...last];
 }
 
 /**
@@ -103,15 +123,25 @@ export function groupLaunchpadsByHost(results) {
         host: meta.primaryHost,
         label: noHost ? NO_HOST_LABEL : meta.primaryHost,
         noHost,
+        extraHostSet: new Set(),
+        extraHosts: [],
         items: [],
         count: 0,
       };
       groups.set(id, group);
     }
+    if (!noHost) {
+      for (const extra of meta.extraHosts) group.extraHostSet.add(extra);
+    }
     group.items.push({ ...result, ...meta });
     group.count += 1;
   }
-  return [...groups.values()].sort(byHostGroup);
+  return [...groups.values()]
+    .map(({ extraHostSet, ...group }) => ({
+      ...group,
+      extraHosts: [...extraHostSet].sort(byHostName),
+    }))
+    .sort(byHostGroup);
 }
 
 // Shared unanswered fallback for status and length grouping.
@@ -255,6 +285,7 @@ function buildRows({
   openGroups = {},
   selectedEntryId = null,
   launchFor = undefined,
+  hostGroupHost = null,
 }) {
   const indexed = entries.map((entry, index) => ({ kind: "entry", entry, index }));
   if (matchedEntries) {
@@ -287,7 +318,7 @@ function buildRows({
         ...(flat.isMuted(key) ? { muted: true } : {}),
       });
       if (open) {
-        rows.push(...windowed(groupRows, id, 2, shown(id), `${launchpad.Name} · ${key}`, selectedEntryId));
+        rows.push(...windowed(groupRows, id, 2, shown(id), `${launchpad.Name} · ${key}`, selectedEntryId, hostGroupHost));
       }
     }
     return rows;
@@ -333,5 +364,5 @@ function buildRows({
     return rows;
   }
 
-  return windowed(indexed, launchpad.ID, 1, shown(launchpad.ID), launchpad.Name, selectedEntryId);
+  return windowed(indexed, launchpad.ID, 1, shown(launchpad.ID), launchpad.Name, selectedEntryId, hostGroupHost);
 }

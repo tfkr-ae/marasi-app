@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { entryRows, groupLaunchpadsByHost, hostGroupId, launchpadHostsMeta, launchpadSummary, lengthKey, searchLaunchpads, statusKey } from "./treeRows.js";
+import { mismatchedHostLabel } from "./hosts.js";
 import { sitemapSegments } from "./urlContext.js";
 
 const launchpad = { ID: "lp", Name: "Login", Description: "" };
@@ -608,13 +609,13 @@ test("groupLaunchpadsByHost groups by primary host alphabetically with No host l
 
   const groups = groupLaunchpadsByHost(results);
   assert.deepEqual(
-    groups.map((g) => [g.id, g.host, g.label, g.noHost, g.count, g.items.map((i) => i.launchpad.ID)]),
+    groups.map((g) => [g.id, g.host, g.label, g.noHost, g.count, g.extraHosts, g.items.map((i) => i.launchpad.ID)]),
     [
-      ["host:api.test", "api.test", "api.test", false, 1, ["lp3"]],
-      ["host:api.test:8443", "api.test:8443", "api.test:8443", false, 1, ["lp5"]],
-      ["host:no-host", "no-host", "no-host", false, 1, ["lp6"]],
-      ["host:zeta.test", "zeta.test", "zeta.test", false, 2, ["lp2", "lp4"]],
-      ["no-host", null, "No host", true, 2, ["lp1", "lp7"]],
+      ["host:api.test", "api.test", "api.test", false, 1, ["auth.test", "cdn.test"], ["lp3"]],
+      ["host:api.test:8443", "api.test:8443", "api.test:8443", false, 1, [], ["lp5"]],
+      ["host:no-host", "no-host", "no-host", false, 1, [], ["lp6"]],
+      ["host:zeta.test", "zeta.test", "zeta.test", false, 2, ["other.test"], ["lp2", "lp4"]],
+      ["no-host", null, "No host", true, 2, [], ["lp1", "lp7"]],
     ],
   );
 
@@ -652,4 +653,65 @@ test("searching with host grouping keeps matching launchpads in their host group
     groups.map((g) => [g.host, g.items.map((i) => i.launchpad.ID)]),
     [["shop.test", ["b"]]],
   );
+});
+
+test("groupLaunchpadsByHost deduplicates and sorts extraHosts across multiple launchpads in one group", () => {
+  const results = [
+    { launchpad: { ID: "a", Name: "One", Hosts: ["127.0.0.1:9443", "172.17.0.2:9080", "127.0.0.1:9080"] }, entries: [], matchedEntries: null },
+    { launchpad: { ID: "b", Name: "Two", Hosts: ["127.0.0.1:9443", "127.0.0.1:9080", "api.internal:8080"] }, entries: [], matchedEntries: null },
+    { launchpad: { ID: "c", Name: "Three", Hosts: ["127.0.0.1:9443"] }, entries: [], matchedEntries: null },
+  ];
+  const [group] = groupLaunchpadsByHost(results);
+  assert.deepEqual(group.extraHosts, ["127.0.0.1:9080", "172.17.0.2:9080", "api.internal:8080"]);
+});
+
+test("mismatchedHostLabel returns null on match, :port when only port differs, and full host otherwise", () => {
+  assert.equal(mismatchedHostLabel("127.0.0.1:9443", "127.0.0.1:9443"), null);
+  assert.equal(mismatchedHostLabel("API.Example.com", "api.example.com"), null);
+  assert.equal(mismatchedHostLabel("127.0.0.1:9080", "127.0.0.1:9443"), ":9080");
+  assert.equal(mismatchedHostLabel("[::1]:9080", "[::1]:9443"), ":9080");
+  assert.equal(mismatchedHostLabel("127.0.0.1", "127.0.0.1:9443"), "127.0.0.1");
+  assert.equal(mismatchedHostLabel("172.17.0.2:9080", "127.0.0.1:9443"), "172.17.0.2:9080");
+  assert.equal(mismatchedHostLabel("", "127.0.0.1:9443"), null);
+  assert.equal(mismatchedHostLabel("127.0.0.1:9080", null), null);
+});
+
+test("earlier-entries row reports distinct non-group hosts hidden above the window", () => {
+  const entries = [
+    { ID: "e1", StatusCode: 200, Host: "172.17.0.2:9080", Path: "/a" },
+    { ID: "e2", StatusCode: 200, Host: "127.0.0.1:9080", Path: "/b" },
+    { ID: "e3", StatusCode: 200, Host: "127.0.0.1:9080", Path: "/c" },
+    ...Array.from({ length: 10 }, (_, i) => ({
+      ID: `e${i + 4}`,
+      StatusCode: 200,
+      Host: "127.0.0.1:9443",
+      Path: `/ok/${i}`,
+    })),
+  ];
+
+  // Flat list under a Host group: hidden rows 1..3 hold two other hosts.
+  const flatRows = entryRows({ launchpad, entries, hostGroupHost: "127.0.0.1:9443" });
+  assert.equal(flatRows[0].kind, "more");
+  assert.deepEqual(flatRows[0].hiddenExtraHosts, [
+    { host: "127.0.0.1:9080", label: ":9080" },
+    { host: "172.17.0.2:9080", label: "172.17.0.2:9080" },
+  ]);
+
+  // Status folder under a Host group carries the same hidden-host summary.
+  const statusRows = entryRows({
+    launchpad,
+    entries,
+    groupEntries: "status",
+    openGroups: { "lp:status:200": true },
+    hostGroupHost: "127.0.0.1:9443",
+  });
+  const moreRow = statusRows.find((row) => row.kind === "more");
+  assert.deepEqual(moreRow.hiddenExtraHosts, [
+    { host: "127.0.0.1:9080", label: ":9080" },
+    { host: "172.17.0.2:9080", label: "172.17.0.2:9080" },
+  ]);
+
+  // Without a Host group (default flat view), hiddenExtraHosts stays empty.
+  const noGroupRows = entryRows({ launchpad, entries });
+  assert.deepEqual(noGroupRows[0].hiddenExtraHosts, []);
 });

@@ -85,7 +85,7 @@ A named list of launchpad entries in a project, where a researcher edits a launc
 _Avoid_: folder, group (the tree's host, status, URL context and length groups are something else), repeater, tab
 
 **Host group**:
-A top-level group in the launchpad tree that gathers launchpads sharing the same primary host — the lowercased `host[:port]` most of a launchpad's entries hit, tie-broken by newest entry. Empty launchpads sit under `No host`, and a launchpad whose entries span several hosts carries a multi-host indicator.
+A top-level group in the launchpad tree that gathers launchpads sharing the same primary host — the lowercased `host[:port]` most of a launchpad's entries hit, tie-broken by newest entry. Empty launchpads sit under `No host`; when launchpads in a host group also hit other hosts, the group heading notes `+ N more`, multi-host launchpad rows show a globe indicator, hidden earlier-entry windows note their extra hosts, and entries hitting another host carry a compact host chip.
 _Avoid_: host folder, origin group
 
 **URL context**:
