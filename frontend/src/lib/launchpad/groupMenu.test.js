@@ -31,6 +31,7 @@ test("groupMenuModel builds Launchpads and Entries radio sections and routes sel
         [
           { value: "none", label: "Entry order" },
           { value: "status", label: "Status" },
+          { value: "url", label: "URL context" },
         ],
       ],
     ],

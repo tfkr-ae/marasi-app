@@ -3,6 +3,7 @@
 // folders or the selection change.
 
 import { endedWithoutStatus } from "./format.js";
+import { buildUrlContextForest, collectUrlFolderIds, findUrlAncestorIds } from "./urlContext.js";
 
 /** Entries a list shows before its "earlier entries" row. */
 export const WINDOW = 10;
@@ -89,6 +90,10 @@ export function entryGroupFolderIds(launchpadId, entries, { groupEntries = "none
     }
     return [...ids];
   }
+  if (groupEntries === "url") {
+    const indexed = entries.map((entry, index) => ({ kind: "entry", entry, index }));
+    return collectUrlFolderIds(buildUrlContextForest(launchpadId, indexed));
+  }
   return [];
 }
 
@@ -101,6 +106,10 @@ export function entryAncestorFolderIds(launchpadId, entries, entryId, { groupEnt
     const entry = entries.find((item) => item.ID === entryId);
     if (!entry) return [];
     return [groupFolderId(launchpadId, "status", statusKey(entry, launchFor?.(entry)))];
+  }
+  if (groupEntries === "url") {
+    const indexed = entries.map((entry, index) => ({ kind: "entry", entry, index }));
+    return findUrlAncestorIds(buildUrlContextForest(launchpadId, indexed), entryId);
   }
   return [];
 }
@@ -146,25 +155,64 @@ function buildRows({
     return indexed.filter((row) => keep.has(row.entry.ID)).map((row) => ({ ...row, depth: 1 }));
   }
   const shown = (list) => shownByList[list] ?? WINDOW;
-  if (groupEntries !== "status") {
-    return windowed(indexed, launchpad.ID, 1, shown(launchpad.ID), launchpad.Name, selectedEntryId);
+  if (groupEntries === "status") {
+    const groups = new Map();
+    for (const row of indexed) {
+      const key = statusKey(row.entry, launchFor?.(row.entry));
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    const rows = [];
+    for (const key of [...groups.keys()].sort(byStatus)) {
+      const groupRows = groups.get(key);
+      const id = groupFolderId(launchpad.ID, "status", key);
+      const open = openGroups[id] ?? groupRows.some((row) => row.entry.ID === selectedEntryId);
+      rows.push({ kind: "group", mode: "status", id, key, label: key, count: groupRows.length, open, depth: 1 });
+      if (open) {
+        rows.push(...windowed(groupRows, id, 2, shown(id), `${launchpad.Name} · ${key}`, selectedEntryId));
+      }
+    }
+    return rows;
   }
 
-  const groups = new Map();
-  for (const row of indexed) {
-    const key = statusKey(row.entry, launchFor?.(row.entry));
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(row);
+  if (groupEntries === "url") {
+    const forest = buildUrlContextForest(launchpad.ID, indexed);
+    const singleFolder = forest.length === 1 && forest[0].children.length === 0;
+    const selectedAncestors = selectedEntryId ? new Set(findUrlAncestorIds(forest, selectedEntryId)) : null;
+    const rows = [];
+    const emit = (nodes, depth) => {
+      for (const node of nodes) {
+        const defaultOpen = (singleFolder && depth === 1) || Boolean(selectedAncestors?.has(node.id));
+        const open = openGroups[node.id] ?? defaultOpen;
+        rows.push({
+          kind: "group",
+          mode: "url",
+          id: node.id,
+          key: node.key,
+          label: node.label,
+          count: node.count,
+          open,
+          depth,
+        });
+        if (!open) continue;
+        if (node.directEntries.length) {
+          rows.push(
+            ...windowed(
+              node.directEntries,
+              node.id,
+              depth + 1,
+              shown(node.id),
+              `${launchpad.Name} · ${node.key}`,
+              selectedEntryId,
+            ),
+          );
+        }
+        if (node.children.length) emit(node.children, depth + 1);
+      }
+    };
+    emit(forest, 1);
+    return rows;
   }
-  const rows = [];
-  for (const key of [...groups.keys()].sort(byStatus)) {
-    const groupRows = groups.get(key);
-    const id = groupFolderId(launchpad.ID, "status", key);
-    const open = openGroups[id] ?? groupRows.some((row) => row.entry.ID === selectedEntryId);
-    rows.push({ kind: "group", mode: "status", id, key, label: key, count: groupRows.length, open, depth: 1 });
-    if (open) {
-      rows.push(...windowed(groupRows, id, 2, shown(id), `${launchpad.Name} · ${key}`, selectedEntryId));
-    }
-  }
-  return rows;
+
+  return windowed(indexed, launchpad.ID, 1, shown(launchpad.ID), launchpad.Name, selectedEntryId);
 }

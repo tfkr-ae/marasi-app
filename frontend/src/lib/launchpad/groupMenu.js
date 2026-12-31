@@ -8,6 +8,7 @@ export const LAUNCHPAD_GROUP_OPTIONS = Object.freeze([
 export const ENTRY_GROUP_OPTIONS = Object.freeze([
   { value: "none", label: "Entry order" },
   { value: "status", label: "Status" },
+  { value: "url", label: "URL context" },
 ]);
 
 /** Whether either grouping axis is active (not Flat + Entry order). */

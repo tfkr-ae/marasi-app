@@ -819,6 +819,11 @@
             icon: ListOrderedIcon,
             handler: () => dockState.set({ groupEntries: "none" }),
         },
+        {
+            actionId: "launchpad.group-entries-url",
+            icon: FolderTreeIcon,
+            handler: () => dockState.set({ groupEntries: "url" }),
+        },
         { actionId: "launchpad.jump-to-latest", icon: ArrowDownToLineIcon, handler: jumpToEnd },
         { actionId: "launchpad.toggle-compare", icon: GitCompareIcon, handler: () => workspace?.toggleCompare() },
         {

@@ -148,6 +148,11 @@
 	const showAll = (list, total) => (shownByList = { ...shownByList, [list]: total });
 	const rowKey = (row) =>
 		row.kind === "entry" ? row.entry.ID : row.kind === "group" ? row.id : `more:${row.list}`;
+	// Vertical guide positions and left padding for arbitrary folder nesting.
+	const guideOffsets = (depth) =>
+		Array.from({ length: Math.max(0, depth) }, (_, i) => (i === 0 ? "1.15rem" : `${1.4 + i}rem`));
+	const entryIndent = (depth) => `${0.75 + Math.max(1, depth)}rem`;
+	const groupIndent = (depth) => `${1 + Math.max(1, depth)}rem`;
 
 	// Entry selection: a plain click selects one entry and seeds the draft
 	// (the page's pickEntry), ⌘/Ctrl toggles and ⇧ selects a range. Grouped
@@ -587,12 +592,12 @@
 								<div
 									data-tree-row
 									data-list={row.list}
-									class="lp-more relative flex items-center gap-2 border-y border-dashed border-surface-500/30 py-[3px] pr-3 text-2xs leading-4 {row.depth === 2
-										? 'pl-11'
-										: 'pl-7'}"
+									class="lp-more relative flex items-center gap-2 border-y border-dashed border-surface-500/30 py-[3px] pr-3 text-2xs leading-4"
+									style="padding-left: {entryIndent(row.depth)}"
 								>
-									<span class="absolute bottom-0 left-[1.15rem] top-0 border-l border-surface-500/30"></span>
-									{#if row.depth === 2}<span class="absolute bottom-0 left-[2.4rem] top-0 border-l border-surface-500/30"></span>{/if}
+									{#each guideOffsets(row.depth) as left}
+										<span class="absolute bottom-0 top-0 border-l border-surface-500/30" style="left: {left}"></span>
+									{/each}
 									<span class="w-9 flex-none text-right font-mono opacity-50">⋯</span>
 									<span class="min-w-0 flex-1 truncate opacity-60"
 										>{row.hidden} earlier {row.hidden === 1 ? "entry" : "entries"}</span
@@ -610,16 +615,28 @@
 								<button
 									data-tree-row
 									data-list={row.open ? row.id : undefined}
-									class="lp-group relative flex w-full items-center gap-1.5 py-1 pl-8 pr-3 text-left text-xs hover:bg-surface-100 dark:hover:bg-surface-800"
+									class="lp-group relative flex w-full items-center gap-1.5 py-1 pr-3 text-left text-xs hover:bg-surface-100 dark:hover:bg-surface-800"
+									style="padding-left: {groupIndent(row.depth)}"
+									title={row.mode === "url" ? row.key : undefined}
 									aria-expanded={row.open}
 									on:click={() => (openGroups = { ...openGroups, [row.id]: !row.open })}
 								>
-									<span class="absolute bottom-0 left-[1.15rem] top-0 border-l border-surface-500/30"></span>
-									{#if row.open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
-									{#if row.open}<FolderOpen size={12} class="opacity-60" />{:else}<Folder size={12} class="opacity-60" />{/if}
-									<span class="font-mono {row.mode === 'status' ? (row.key === 'pending' ? 'opacity-50' : statusClass(Number(row.key))) : ''}">{row.label ?? row.key}</span>
+									{#each guideOffsets(row.depth) as left}
+										<span class="absolute bottom-0 top-0 border-l border-surface-500/30" style="left: {left}"></span>
+									{/each}
+									{#if row.open}<ChevronDown size={12} class="flex-none" />{:else}<ChevronRight size={12} class="flex-none" />{/if}
+									{#if row.open}<FolderOpen size={12} class="flex-none opacity-60" />{:else}<Folder size={12} class="flex-none opacity-60" />{/if}
+									<span
+										class="min-w-0 truncate font-mono {row.mode === 'status'
+											? row.key === 'pending'
+												? 'opacity-50'
+												: statusClass(Number(row.key))
+											: row.mode === 'url' && row.label === 'no path'
+												? 'opacity-50'
+												: ''}">{row.label ?? row.key}</span
+									>
 									<!-- In the count column, with the status column left empty. -->
-									<span class="ml-auto opacity-50">{row.count}</span>
+									<span class="ml-auto flex-none tabular-nums opacity-50">{row.count}</span>
 									<span class="w-7 flex-none"></span>
 								</button>
 							{:else}
@@ -635,16 +652,14 @@
 								<!-- svelte-ignore a11y-no-static-element-interactions -->
 								<svelte:element
 									this={naming ? "div" : "button"}
-									class="lp-entry group relative flex w-full select-none items-center gap-2 py-[3px] pr-3 text-left font-mono text-2xs leading-4 {row.depth ===
-									2
-										? 'pl-11'
-										: 'pl-7'} {active
+									class="lp-entry group relative flex w-full select-none items-center gap-2 py-[3px] pr-3 text-left font-mono text-2xs leading-4 {active
 										? 'bg-primary-500/20'
 										: picked
 											? 'bg-primary-500/15'
 											: inCompare && compare.picking
 												? 'hover:bg-primary-500/15'
 												: 'hover:bg-surface-100 dark:hover:bg-surface-800'} {dragging.has(entry.ID) ? 'opacity-35' : ''}"
+									style="padding-left: {entryIndent(row.depth)}"
 									data-selected={picked ? "true" : undefined}
 									data-drop="entry"
 									data-drop-launchpad={launchpad.ID}
@@ -681,8 +696,9 @@
 											></span>
 										</span>
 									{/if}
-									<span class="absolute bottom-0 left-[1.15rem] top-0 border-l border-surface-500/30"></span>
-									{#if row.depth === 2}<span class="absolute bottom-0 left-[2.4rem] top-0 border-l border-surface-500/30"></span>{/if}
+									{#each guideOffsets(row.depth) as left}
+										<span class="absolute bottom-0 top-0 border-l border-surface-500/30" style="left: {left}"></span>
+									{/each}
 									<span class="flex w-6 flex-none items-center justify-end gap-1 opacity-60">
 										{row.index + 1}
 									</span>

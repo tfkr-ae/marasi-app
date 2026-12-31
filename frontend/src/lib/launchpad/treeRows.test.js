@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { entryRows, launchpadSummary, searchLaunchpads, statusKey } from "./treeRows.js";
+import { sitemapSegments } from "./urlContext.js";
 
 const launchpad = { ID: "lp", Name: "Login", Description: "" };
 const makeEntries = (n, status = () => 200) =>
@@ -206,4 +207,251 @@ test("statusKey files an entry answered without a status apart from the pending 
   assert.equal(statusKey({ StatusCode: -1, Metadata: { launch: { status: "completed" } } }), "no status");
   assert.equal(statusKey({ StatusCode: 0, RespondedAt: null }, { Status: "pending" }), "pending");
   assert.equal(statusKey({ StatusCode: -1 }, { Status: "cancelled" }), "cancelled");
+});
+
+test("sitemapSegments matches Marasi domain.SitemapPath normalization rules", () => {
+  const cases = [
+    ["decimal id", "/users/42", ["users", "{int}"]],
+    ["uuid", "/orders/0193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b/items", ["orders", "{uuid}", "items"]],
+    ["md5 hex (32)", "/assets/d41d8cd98f00b204e9800998ecf8427e", ["assets", "{hash}"]],
+    [
+      "sha1 (40) and sha256 (64)",
+      "/da39a3ee5e6b4b0d3255bfef95601890afd80709/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ["{hash}", "{hash}"],
+    ],
+    ["32 decimal digits collapse to int before hash", "/12345678901234567890123456789012", ["{int}"]],
+    ["version word stays", "/v1", ["v1"]],
+    ["year collapses to int", "/2024", ["{int}"]],
+    ["word with digits stays", "/getOrderHistory2024", ["getOrderHistory2024"]],
+    ["escaped slash stays inside its segment", "/files/a%2Fb/raw", ["files", "a%2Fb", "raw"]],
+    ["literal braces are escaped", "/{int}/a{b}", ["%7Bint%7D", "a%7Bb%7D"]],
+    ["empty segments are dropped", "//a//b", ["a", "b"]],
+    ["trailing slash is dropped", "/users/", ["users"]],
+    ["root path has zero segments", "/", []],
+    ["root with query has zero segments", "/?foo=bar", []],
+    ["query string is stripped at first ?", "/search?q=1/2?x=3", ["search"]],
+    ["segment case is preserved", "/Users", ["Users"]],
+    ["other-length hex stays", "/abcdef0123", ["abcdef0123"]],
+    ["escaped uuid collapses", "/%30193a1b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b", ["{uuid}"]],
+    ["escaped int collapses", "/users/%34%32", ["users", "{int}"]],
+    ["stray percent is escaped", "/100%", ["100%25"]],
+    ["space is escaped", "/hello world/42", ["hello%20world", "{int}"]],
+    ["empty or missing path returns null (no path)", "", null],
+    ["whitespace path returns null (no path)", "   ", null],
+    ["missing path returns null", undefined, null],
+  ];
+  for (const [name, input, expected] of cases) {
+    assert.deepEqual(sitemapSegments(input), expected, name);
+  }
+});
+
+const describeUrl = (rows) =>
+  rows.map((row) =>
+    row.kind === "entry"
+      ? `d${row.depth}:#${row.index + 1}`
+      : row.kind === "more"
+        ? `d${row.depth}:more:${row.hidden}`
+        : `d${row.depth}:group:${row.label}:${row.count}${row.open ? ":open" : ""}`,
+  );
+
+test("URL context omits host for a single host (case-insensitively), collapses single-child chains, and sorts siblings alphabetically", () => {
+  const entries = [
+    { ID: "e1", Host: "API.example.com", Path: "/api/v1/users/42?role=admin" },
+    { ID: "e2", Host: "api.example.com", Path: "/api/v1/orders/7" },
+    { ID: "e3", Host: "api.example.com", Path: "/api/v1/users/99" },
+    { ID: "e4", Host: "api.example.com", Path: "/health" },
+  ];
+  const closed = entryRows({ launchpad, entries, groupEntries: "url" });
+  assert.deepEqual(describeUrl(closed), [
+    "d1:group:/api/v1:3",
+    "d1:group:/health:1",
+  ]);
+  assert.equal(closed[0].id, "lp:url:/api/v1");
+  assert.equal(closed[0].mode, "url");
+  assert.equal(closed[0].key, "/api/v1");
+
+  const opened = entryRows({
+    launchpad,
+    entries,
+    groupEntries: "url",
+    openGroups: { "lp:url:/api/v1": true, "lp:url:/api/v1/users/{int}": true },
+  });
+  assert.deepEqual(describeUrl(opened), [
+    "d1:group:/api/v1:3:open",
+    "d2:group:/orders/{int}:1",
+    "d2:group:/users/{int}:2:open",
+    "d3:#1",
+    "d3:#3",
+    "d1:group:/health:1",
+  ]);
+  assert.equal(opened[2].id, "lp:url:/api/v1/users/{int}");
+  assert.equal(opened[3].list, "lp:url:/api/v1/users/{int}");
+  assert.equal(opened[3].label, "Login · /api/v1/users/{int}");
+  assert.equal(opened[4].last, true);
+});
+
+test("URL context stops collapsing when a parent node holds direct entries", () => {
+  const entries = [
+    { ID: "e1", Host: "x.test", Path: "/api/users" },
+    { ID: "e2", Host: "x.test", Path: "/api/users/42" },
+    { ID: "e3", Host: "x.test", Path: "/api/users/99" },
+  ];
+  const rows = entryRows({
+    launchpad,
+    entries,
+    groupEntries: "url",
+    openGroups: { "lp:url:/api/users": true, "lp:url:/api/users/{int}": true },
+  });
+  assert.deepEqual(describeUrl(rows), [
+    "d1:group:/api/users:3:open",
+    "d2:#1",
+    "d2:group:/{int}:2:open",
+    "d3:#2",
+    "d3:#3",
+  ]);
+  assert.equal(rows[1].last, true);
+  assert.equal(rows[4].last, true);
+});
+
+test("URL context auto-expands when the entire launchpad collapses to a single folder unless explicitly closed", () => {
+  const entries = [
+    { ID: "e1", Host: "x.test", Path: "/api/v1/users/42?a=1" },
+    { ID: "e2", Host: "x.test", Path: "/api/v1/users/99?a=2" },
+  ];
+  const auto = entryRows({ launchpad, entries, groupEntries: "url" });
+  assert.deepEqual(describeUrl(auto), [
+    "d1:group:/api/v1/users/{int}:2:open",
+    "d2:#1",
+    "d2:#2",
+  ]);
+  const explicitlyClosed = entryRows({
+    launchpad,
+    entries,
+    groupEntries: "url",
+    openGroups: { "lp:url:/api/v1/users/{int}": false },
+  });
+  assert.deepEqual(describeUrl(explicitlyClosed), ["d1:group:/api/v1/users/{int}:2"]);
+});
+
+test("URL context includes top-level host folders when a launchpad hits multiple hosts (including distinct ports)", () => {
+  const entries = [
+    { ID: "e1", Host: "b.test", Path: "/api/v1/items/1" },
+    { ID: "e2", Host: "a.test:8080", Path: "/api/v1/items/2" },
+    { ID: "e3", Host: "a.test", Path: "/login" },
+  ];
+  const collapsed = entryRows({ launchpad, entries, groupEntries: "url" });
+  assert.deepEqual(describeUrl(collapsed), [
+    "d1:group:a.test:1",
+    "d1:group:a.test:8080:1",
+    "d1:group:b.test:1",
+  ]);
+  const expanded = entryRows({
+    launchpad,
+    entries,
+    groupEntries: "url",
+    selectedEntryId: "e2",
+  });
+  assert.deepEqual(describeUrl(expanded), [
+    "d1:group:a.test:1",
+    "d1:group:a.test:8080:1:open",
+    "d2:group:/api/v1/items/{int}:1:open",
+    "d3:#2",
+    "d1:group:b.test:1",
+  ]);
+  assert.equal(expanded[1].id, "lp:url:a.test:8080");
+  assert.equal(expanded[2].id, "lp:url:a.test:8080/api/v1/items/{int}");
+});
+
+test("URL context files root path under /, raw entries without path under no path last, and ignores custom Entry name", () => {
+  const entries = [
+    { ID: "e1", Host: "x.test", Path: "", Name: "Raw probe", Metadata: { raw: true } },
+    { ID: "e2", Host: "x.test", Path: "/zzz", Name: "Custom admin note" },
+    { ID: "e3", Host: "x.test", Path: "/", Name: "Homepage" },
+    { ID: "e4", Host: "x.test", Path: "/users/42", Name: "IDOR attempt" },
+  ];
+  const rows = entryRows({
+    launchpad,
+    entries,
+    groupEntries: "url",
+    openGroups: { "lp:url:/users/{int}": true, "lp:url:no path": true },
+  });
+  assert.deepEqual(describeUrl(rows), [
+    "d1:group:/:1",
+    "d1:group:/users/{int}:1:open",
+    "d2:#4",
+    "d1:group:/zzz:1",
+    "d1:group:no path:1:open",
+    "d2:#1",
+  ]);
+});
+
+test("URL context folders window their direct entries and widen to keep the selected entry visible", () => {
+  const entries = Array.from({ length: 25 }, (_, i) => ({
+    ID: `e${i + 1}`,
+    Host: "x.test",
+    Path: `/api/items/${i + 1}`,
+  }));
+  const rows = entryRows({ launchpad, entries, groupEntries: "url" });
+  assert.deepEqual(describeUrl(rows).slice(0, 3), [
+    "d1:group:/api/items/{int}:25:open",
+    "d2:more:15",
+    "d2:#16",
+  ]);
+  assert.equal(rows.at(-1).last, true);
+
+  const widened = entryRows({ launchpad, entries, groupEntries: "url", selectedEntryId: "e4" });
+  assert.deepEqual(describeUrl(widened).slice(0, 3), [
+    "d1:group:/api/items/{int}:25:open",
+    "d2:more:3",
+    "d2:#4",
+  ]);
+
+  const paged = entryRows({
+    launchpad,
+    entries,
+    groupEntries: "url",
+    shownByList: { "lp:url:/api/items/{int}": 25 },
+  });
+  assert.deepEqual(describeUrl(paged).slice(0, 2), [
+    "d1:group:/api/items/{int}:25:open",
+    "d2:#1",
+  ]);
+});
+
+test("search matches stay flat and unwindowed even when groupEntries is url", () => {
+  const entries = Array.from({ length: 20 }, (_, i) => ({
+    ID: `e${i + 1}`,
+    Host: "x.test",
+    Path: `/api/items/${i + 1}`,
+  }));
+  const rows = entryRows({
+    launchpad,
+    entries,
+    matchedEntries: [{ ID: "e2" }, { ID: "e19" }],
+    groupEntries: "url",
+  });
+  assert.deepEqual(describeUrl(rows), ["d1:#2", "d1:#19"]);
+});
+
+test("URL context puts no path last at every level in multi-host launchpads and respects an explicit ancestor collapse", () => {
+  const entries = [
+    { ID: "e1", Host: "", Path: "", Metadata: { raw: true } },
+    { ID: "e2", Host: "a.test", Path: "", Metadata: { raw: true } },
+    { ID: "e3", Host: "a.test", Path: "/zzz" },
+    { ID: "e4", Host: "b.test", Path: "/api/v1/users/1" },
+  ];
+  const rows = entryRows({
+    launchpad,
+    entries,
+    groupEntries: "url",
+    openGroups: { "lp:url:a.test": true, "lp:url:b.test": false },
+    selectedEntryId: "e4",
+  });
+  assert.deepEqual(describeUrl(rows), [
+    "d1:group:a.test:2:open",
+    "d2:group:/zzz:1",
+    "d2:group:no path:1",
+    "d1:group:b.test:1",
+    "d1:group:no path:1",
+  ]);
 });
