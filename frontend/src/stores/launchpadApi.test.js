@@ -639,3 +639,39 @@ test("Hosts updates live on request arrival (loaded and unloaded) and on remote 
   await store.createLaunchpad({ name: "Fresh" });
   assert.deepEqual(get(store).launchpads.find((l) => l.ID === "lp3").Hosts, []);
 });
+
+test("unloaded multi-host launchpad refreshes Hosts summary on live request arrival when majority or tie-break flips", async (t) => {
+  // lp2 is unloaded with 2x a.test + 1x b.test; a live request to b.test ties 2-2 with newer ID.
+  let lp2Hosts = ["a.test", "b.test"];
+  let lp2Count = 3;
+  const { store } = setup({
+    "GET /launchpad": () => ({
+      items: [
+        { id: "lp1", name: "Open", description: "", entry_count: 1, last_status_code: 200, hosts: ["open.test"] },
+        { id: "lp2", name: "Multi", description: "", entry_count: lp2Count, last_status_code: 200, hosts: lp2Hosts },
+      ],
+    }),
+    "GET /launchpad/lp1": { id: "lp1", name: "Open", description: "", items: [summary("01", 1, { host: "open.test" })] },
+    "GET /traffic/01": pair("01", 1, RAW_A),
+    "GET /traffic/04": pair("04", 4, RAW_A),
+    "GET /launch": { items: [] },
+  });
+  await store.populate();
+  assert.equal(get(store).entriesByLaunchpad.lp2, undefined);
+  assert.deepEqual(get(store).launchpads.find((l) => l.ID === "lp2").Hosts, ["a.test", "b.test"]);
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  lp2Hosts = ["b.test", "a.test"];
+  lp2Count = 4;
+  store.onLaunchStarted(toLaunchEvent({ launch_id: "04", launchpad_id: "lp2", status: "pending" }));
+  await store.onRequest(
+    toRequestEvent({ id: "04", number: 4, scheme: "https", method: "GET", host: "B.Test", path: "/4", requested_at: "2026-11-06T22:07:52Z" }),
+  );
+  t.mock.timers.tick(LAUNCHPAD_SETTLE_MS);
+  t.mock.timers.reset();
+  await store.settled();
+
+  const lp2 = get(store).launchpads.find((l) => l.ID === "lp2");
+  assert.deepEqual(lp2.Hosts, ["b.test", "a.test"]);
+  assert.equal(lp2.EntryCount, 4);
+});

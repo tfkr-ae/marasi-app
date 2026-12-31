@@ -6,6 +6,7 @@
 // trafficApi.js's toRequestEvent and toResponseEvent) is
 // exported for launchpadStore.js.
 import { decodeBase64Text } from "../lib/service/bytes.js";
+import { normalizeHosts } from "../lib/launchpad/hosts.js";
 import { launchBody } from "../lib/launchpad/sending.js";
 import { isStreamRequestOpen } from "../lib/launchpad/streamRequestOpen.js";
 import { orNull, queryErrorOf, readPair, readPairMetadata, toDetails } from "./trafficApi.js";
@@ -18,15 +19,7 @@ export function toLaunchpad(launchpad) {
     Description: launchpad.description ?? "",
     EntryCount: launchpad.entry_count,
     LastStatusCode: launchpad.last_status_code ?? null,
-    Hosts: Array.isArray(launchpad.hosts)
-      ? [
-          ...new Set(
-            launchpad.hosts
-              .map((host) => (typeof host === "string" ? host.trim().toLowerCase() : ""))
-              .filter(Boolean),
-          ),
-        ]
-      : null,
+    Hosts: Array.isArray(launchpad.hosts) ? normalizeHosts(launchpad.hosts) : null,
   };
 }
 

@@ -11,7 +11,7 @@
 	import { effectiveLaunchpadGroup, groupMenuModel, isGroupingActive } from "./groupMenu.js";
 	import { dropTarget, moveRefusal } from "./entryMove.js";
 	import { jumpTarget } from "./jumpTarget.js";
-	import { autoExpand, collapseAll, expandAll, isHostGroupOpen, revealEntry } from "./treeExpansion.js";
+	import { autoExpand, collapseAll, expandAll, isHostGroupOpen, revealEntry, revealLaunchpad } from "./treeExpansion.js";
 	import { COMPARE_SIDES, compareSideOf } from "./compare.js";
 	import { entryLabel, entryLengthText, entryMethodText, entryStatusText, entryTimeText, isRawEntry, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
 	import DockHeader from "../dock/DockHeader.svelte";
@@ -130,6 +130,38 @@
 		const next = autoExpand(expanded, selectedLaunchpadId);
 		if (next !== expanded) expanded = next;
 	}
+	// When a new launch in the open launchpad arrives and is selected (and once
+	// its response lands), reveal its enclosing host group, launchpad, and entry
+	// folders so navigation never lands on a hidden row.
+	let followedVersion = null;
+	let followedLaunchpad = undefined;
+	let followedLaunch = undefined;
+	let revealedLaunch = undefined;
+	let revealedLaunchAnswered = false;
+	$: {
+		const latest = selectedLaunchpadId ? state.latestLaunchByLaunchpad[selectedLaunchpadId] : undefined;
+		if (state.projectStateVersion !== followedVersion || selectedLaunchpadId !== followedLaunchpad) {
+			followedVersion = state.projectStateVersion;
+			followedLaunchpad = selectedLaunchpadId;
+			followedLaunch = latest;
+			revealedLaunch = latest;
+			revealedLaunchAnswered = true;
+		} else if (latest && latest !== followedLaunch) {
+			followedLaunch = latest;
+			revealedLaunchAnswered = false;
+		}
+		if (selectedLaunchpadId && followedLaunch && state.selectedEntryByLaunchpad[selectedLaunchpadId] === followedLaunch) {
+			const entry = (state.entriesByLaunchpad[selectedLaunchpadId] || []).find((item) => item.ID === followedLaunch);
+			if (entry) {
+				const answered = entry.StatusCode > 0 || Boolean(entry.RespondedAt);
+				if (followedLaunch !== revealedLaunch || (answered && !revealedLaunchAnswered)) {
+					revealedLaunch = followedLaunch;
+					revealedLaunchAnswered = answered;
+					showEntry(selectedLaunchpadId, followedLaunch);
+				}
+			}
+		}
+	}
 	function setAll(result) {
 		expanded = result.expanded;
 		openGroups = result.openGroups;
@@ -152,7 +184,10 @@
 		if (!creating) return;
 		creating = false;
 		newName = "";
-		if (name) await store.createLaunchpad({ name });
+		if (name) {
+			const id = await store.createLaunchpad({ name });
+			if (id) await showLaunchpad(id);
+		}
 	}
 
 	const showMore = (list) =>
@@ -427,8 +462,28 @@
 		lastJumpDeps = deps;
 		scheduleJump();
 	});
-	// Opens the rows holding an entry and scrolls it into view (⌘J).
+	// Opens the enclosing host group and launchpad, and scrolls the launchpad into view.
+	export async function showLaunchpad(launchpadId) {
+		if (!launchpadId) return;
+		setAll(
+			revealLaunchpad(
+				{
+					expanded,
+					openGroups,
+					openHostGroups,
+					launchpads: state.launchpads,
+					groupLaunchpads: effectiveGroupLaunchpads,
+				},
+				launchpadId,
+			),
+		);
+		await tick();
+		scroller?.querySelector(`[data-launchpad="${CSS.escape(launchpadId)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+	}
+	// Opens the rows holding an entry (or its launchpad when entryId is null) and scrolls it into view.
 	export async function showEntry(launchpadId, entryId) {
+		if (!launchpadId) return;
+		if (!entryId) return showLaunchpad(launchpadId);
 		setAll(
 			revealEntry(
 				{
@@ -548,23 +603,25 @@
 								: 'border-transparent bg-surface-50 hover:bg-surface-100 dark:bg-surface-900 dark:hover:bg-surface-800'}"
 							on:click={() => (openHostGroups = { ...openHostGroups, [hostGroup.id]: !hostOpen })}
 						>
-							<span class="flex-none {hostOpen ? 'text-tertiary-700 dark:text-tertiary-400' : 'opacity-60'}">
-								{#if hostOpen}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+							<span class="flex-none {hostOpen ? 'text-tertiary-700 dark:text-tertiary-400' : 'text-dim-60'}">
+								{#if hostOpen}<ChevronDown size={14} aria-hidden="true" />{:else}<ChevronRight size={14} aria-hidden="true" />{/if}
 							</span>
 							<Globe
 								size={13}
-								class="flex-none {hostGroup.noHost ? 'opacity-45' : hostOpen ? 'text-tertiary-700 dark:text-tertiary-400' : 'opacity-60'}"
+								aria-hidden="true"
+								class="flex-none {hostGroup.noHost ? 'text-dim-45' : hostOpen ? 'text-tertiary-700 dark:text-tertiary-400' : 'text-dim-60'}"
 							/>
 							<span
 								class="min-w-0 flex-1 truncate font-mono {hostGroup.noHost
-									? 'italic opacity-60'
+									? 'italic text-dim-60'
 									: hostOpen
 										? 'font-semibold text-tertiary-900 dark:text-tertiary-300'
 										: 'font-medium'}"
 								title={hostGroup.label}
+								translate={hostGroup.noHost ? undefined : "no"}
 							>{hostGroup.label}</span>
 							<span
-								class="w-5 flex-none text-right text-3xs tabular-nums {hostOpen && !hostGroup.noHost ? 'text-tertiary-900/75 dark:text-tertiary-300/80' : 'opacity-50'}"
+								class="w-5 flex-none text-right text-3xs tabular-nums {hostOpen && !hostGroup.noHost ? 'text-tertiary-900/75 dark:text-tertiary-300/80' : 'text-dim-50'}"
 								title="{hostGroup.count} {hostGroup.count === 1 ? 'launchpad' : 'launchpads'}"
 							>{hostGroup.count}</span>
 							<span class="w-7 flex-none"></span>
@@ -639,6 +696,7 @@
 											<span
 												class="lp-multi-host flex-none border border-tertiary-600/40 bg-tertiary-500/15 px-1 py-0 font-mono text-3xs leading-tight tabular-nums text-tertiary-900 dark:border-tertiary-400/35 dark:text-tertiary-300"
 												title={`Hosts: ${hostsMeta.allHosts.join(", ")}`}
+												aria-label="{hostsMeta.allHosts.length} hosts: {hostsMeta.allHosts.join(', ')}"
 												data-multi-host={hostsMeta.extraHosts.length}
 											>+{hostsMeta.extraHosts.length}</span>
 										{/if}
@@ -718,20 +776,19 @@
 									{#each guideOffsets(row.depth) as left}
 										<span class="absolute bottom-0 top-0 border-l border-surface-500/30" style="left: {left}"></span>
 									{/each}
-									{#if row.open}<ChevronDown size={12} class="flex-none" />{:else}<ChevronRight size={12} class="flex-none" />{/if}
-									{#if row.open}<FolderOpen size={12} class="flex-none opacity-60" />{:else}<Folder size={12} class="flex-none opacity-60" />{/if}
+									{#if row.open}<ChevronDown size={12} aria-hidden="true" class="flex-none" />{:else}<ChevronRight size={12} aria-hidden="true" class="flex-none" />{/if}
+									{#if row.open}<FolderOpen size={12} aria-hidden="true" class="flex-none text-dim-60" />{:else}<Folder size={12} aria-hidden="true" class="flex-none text-dim-60" />{/if}
 									<span
-										class="min-w-0 truncate font-mono {row.mode === 'status'
-											? row.muted || row.key === 'pending'
-												? 'opacity-50'
-												: statusClass(Number(row.key))
-											: row.muted || (row.mode === 'url' && row.label === 'no path')
-												? 'opacity-50'
+										class="min-w-0 truncate font-mono {row.muted
+											? 'text-dim-50'
+											: row.mode === 'status'
+												? statusClass(Number(row.key))
 												: 'tabular-nums'}"
-										title={row.mode === "url" ? row.key : (row.label ?? row.key)}>{row.label ?? row.key}</span
+										title={row.mode === "url" ? undefined : (row.label ?? row.key)}
+										translate={row.mode === "url" && !row.muted ? "no" : undefined}>{row.label ?? row.key}</span
 									>
 									<!-- In the count column, with the status column left empty. -->
-									<span class="ml-auto flex-none tabular-nums opacity-50">{row.count}</span>
+									<span class="ml-auto flex-none tabular-nums text-dim-50">{row.count}</span>
 									<span class="w-7 flex-none"></span>
 								</button>
 							{:else}

@@ -3,6 +3,9 @@
 
 export const HOSTS_UNSUPPORTED_HINT = "Marasi needs an update";
 
+/** Stable folder ID for an entry group inside `launchpadId` under `mode`. */
+export const groupFolderId = (launchpadId, mode, key) => `${launchpadId}:${mode}:${key}`;
+
 export const LAUNCHPAD_GROUP_OPTIONS = Object.freeze([
   { value: "flat", label: "Flat" },
   { value: "host", label: "Host" },

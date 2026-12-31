@@ -362,6 +362,7 @@ test("sitemapSegments matches Marasi domain.SitemapPath normalization rules", ()
     ["year collapses to int", "/2024", ["{int}"]],
     ["word with digits stays", "/getOrderHistory2024", ["getOrderHistory2024"]],
     ["escaped slash stays inside its segment", "/files/a%2Fb/raw", ["files", "a%2Fb", "raw"]],
+    ["brackets stay unescaped alongside escaped slash", "/files/[id]/a%2Fb", ["files", "[id]", "a%2Fb"]],
     ["literal braces are escaped", "/{int}/a{b}", ["%7Bint%7D", "a%7Bb%7D"]],
     ["empty segments are dropped", "//a//b", ["a", "b"]],
     ["trailing slash is dropped", "/users/", ["users"]],
@@ -471,7 +472,7 @@ test("URL context auto-expands when the entire launchpad collapses to a single f
   assert.deepEqual(describeUrl(explicitlyClosed), ["d1:group:/api/v1/users/{int}:2"]);
 });
 
-test("URL context includes top-level host folders when a launchpad hits multiple hosts (including distinct ports)", () => {
+test("URL context includes top-level host nodes when a launchpad hits multiple hosts (including distinct ports)", () => {
   const entries = [
     { ID: "e1", Host: "b.test", Path: "/api/v1/items/1" },
     { ID: "e2", Host: "a.test:8080", Path: "/api/v1/items/2" },

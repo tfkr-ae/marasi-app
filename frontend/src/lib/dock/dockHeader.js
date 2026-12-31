@@ -77,3 +77,16 @@ export function activeToolMenu(state, tools) {
   if (!state.toolMenu) return null;
   return tools.find((tool) => tool.menu && tool.label === state.toolMenu) ?? null;
 }
+
+/**
+ * Next focus index in a menu of `count` enabled items for ArrowDown, ArrowUp,
+ * Home or End, or -1 for any other key or an empty list.
+ */
+export function nextMenuIndex(count, current, key) {
+  if (count <= 0) return -1;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  if (key === "ArrowDown") return current < 0 ? 0 : (current + 1) % count;
+  if (key === "ArrowUp") return current < 0 ? count - 1 : (current - 1 + count) % count;
+  return -1;
+}

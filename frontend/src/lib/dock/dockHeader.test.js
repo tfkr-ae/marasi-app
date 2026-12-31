@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activateTool, activeToolMenu, CLOSED_MENUS, fitTools, syncMenus, titleBarWidth, toggleOverflow } from "./dockHeader.js";
+import { activateTool, activeToolMenu, CLOSED_MENUS, fitTools, nextMenuIndex, syncMenus, titleBarWidth, toggleOverflow } from "./dockHeader.js";
 
 // Measured in the app: the Launchpad title bar (4 tools, +) at 320px.
 const launchpad = (titleWidth, rem, icon = rem * 1.75) => ({ barWidth: 319, titleWidth, rem, icon, tools: 4, compact: 1 });
@@ -71,4 +71,17 @@ test("syncMenus keeps an open tool popover when it moves between the bar and ⋯
   assert.deepEqual(syncMenus(open, { barTools: [], menuTools: [groupTool] }), open);
   assert.deepEqual(syncMenus(open, { barTools: [actionTool], menuTools: [] }), CLOSED_MENUS);
   assert.deepEqual(syncMenus({ overflowOpen: true, toolMenu: null }, { barTools: [groupTool], menuTools: [] }), CLOSED_MENUS);
+});
+
+test("nextMenuIndex steps across enabled menu items with ArrowDown, ArrowUp, Home and End", () => {
+  assert.equal(nextMenuIndex(0, 0, "ArrowDown"), -1);
+  assert.equal(nextMenuIndex(4, 1, "Enter"), -1);
+  assert.equal(nextMenuIndex(4, -1, "ArrowDown"), 0);
+  assert.equal(nextMenuIndex(4, 2, "ArrowDown"), 3);
+  assert.equal(nextMenuIndex(4, 3, "ArrowDown"), 0);
+  assert.equal(nextMenuIndex(4, -1, "ArrowUp"), 3);
+  assert.equal(nextMenuIndex(4, 0, "ArrowUp"), 3);
+  assert.equal(nextMenuIndex(4, 2, "ArrowUp"), 1);
+  assert.equal(nextMenuIndex(4, 2, "Home"), 0);
+  assert.equal(nextMenuIndex(4, 0, "End"), 3);
 });

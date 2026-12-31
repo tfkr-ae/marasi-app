@@ -2,6 +2,8 @@
 // normalization (matching marasi/domain/sitemap.go) and compact nested path
 // tree construction. Pure, so treeRows.js and treeExpansion.js share one
 // source of truth.
+import { groupFolderId } from "./groupMenu.js";
+import { normalizeHost } from "./hosts.js";
 
 const HEX_UPPER = "0123456789ABCDEF";
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -9,8 +11,8 @@ const DIGITS_RE = /^[0-9]+$/;
 const HEX_RE = /^[0-9a-fA-F]+$/;
 
 // Valid characters in Go's net/url validEncoded(s, encodePath): unreserved,
-// sub-delims, ':', '@' and '/'.
-const RAW_PATH_SAFE_CHAR = /^[A-Za-z0-9\-_.~$&+,/:;=@!'()*]$/;
+// sub-delims, ':', '@', '/', '[' and ']'.
+const RAW_PATH_SAFE_CHAR = /^[A-Za-z0-9\-_.~$&+,/:;=@!'()*[\]]$/;
 
 // Unescaped ASCII byte codes in Go's net/url shouldEscape(c, encodePath).
 const isEncodePathSafeByte = (b) =>
@@ -34,12 +36,15 @@ const isEncodePathSafeByte = (b) =>
 const isHexChar = (ch) =>
   (ch >= "0" && ch <= "9") || (ch >= "a" && ch <= "f") || (ch >= "A" && ch <= "F");
 
+const hasPercentHexAt = (str, i) =>
+  i + 2 < str.length && isHexChar(str[i + 1]) && isHexChar(str[i + 2]);
+
 const utf8Encoder = new TextEncoder();
 
 function hasValidPercentEscapes(str) {
   for (let i = 0; i < str.length; i += 1) {
     if (str[i] !== "%") continue;
-    if (i + 2 >= str.length || !isHexChar(str[i + 1]) || !isHexChar(str[i + 2])) return false;
+    if (!hasPercentHexAt(str, i)) return false;
     i += 2;
   }
   return true;
@@ -49,7 +54,7 @@ function isValidRawPath(str) {
   for (let i = 0; i < str.length; i += 1) {
     const ch = str[i];
     if (ch === "%") {
-      if (i + 2 >= str.length || !isHexChar(str[i + 1]) || !isHexChar(str[i + 2])) return false;
+      if (!hasPercentHexAt(str, i)) return false;
       i += 2;
       continue;
     }
@@ -105,9 +110,7 @@ function unescapeSegmentAscii(segment) {
   let out = "";
   for (let i = 0; i < segment.length; i += 1) {
     if (segment[i] === "%") {
-      if (i + 2 >= segment.length || !isHexChar(segment[i + 1]) || !isHexChar(segment[i + 2])) {
-        return segment;
-      }
+      if (!hasPercentHexAt(segment, i)) return segment;
       const byte = parseInt(segment.slice(i + 1, i + 3), 16);
       if (byte >= 0x80) return null;
       out += String.fromCharCode(byte);
@@ -156,8 +159,6 @@ export function sitemapSegments(path) {
   return segments;
 }
 
-const normalizedHost = (entry) => (typeof entry?.Host === "string" ? entry.Host.trim().toLowerCase() : "");
-
 // Alphabetical case-insensitive order, deterministic tie-break, `no path` last.
 function compareNodes(a, b) {
   if (a.isNoPath !== b.isNoPath) return a.isNoPath ? 1 : -1;
@@ -184,7 +185,7 @@ function collapseTrieNode(node, parentSegments, launchpadId, hostPrefix) {
   const key = hostPrefix ? `${hostPrefix}/${fullSegments.join("/")}` : `/${fullSegments.join("/")}`;
   const count = directEntries.length + children.reduce((sum, child) => sum + child.count, 0);
   return {
-    id: `${launchpadId}:url:${key}`,
+    id: groupFolderId(launchpadId, "url", key),
     key,
     label: `/${segments.join("/")}`,
     isNoPath: false,
@@ -227,7 +228,7 @@ function buildPathForest(launchpadId, rows, hostPrefix = "") {
   if (rootEntries.length) {
     const key = hostPrefix ? `${hostPrefix}/` : "/";
     nodes.push({
-      id: `${launchpadId}:url:${key}`,
+      id: groupFolderId(launchpadId, "url", key),
       key,
       label: "/",
       isNoPath: false,
@@ -239,7 +240,7 @@ function buildPathForest(launchpadId, rows, hostPrefix = "") {
   if (noPathEntries.length) {
     const key = hostPrefix ? `${hostPrefix}/no path` : "no path";
     nodes.push({
-      id: `${launchpadId}:url:${key}`,
+      id: groupFolderId(launchpadId, "url", key),
       key,
       label: "no path",
       isNoPath: true,
@@ -255,13 +256,13 @@ function buildPathForest(launchpadId, rows, hostPrefix = "") {
  * Builds the compact, sorted URL context forest for one launchpad's indexed
  * entry rows (`{ kind: "entry", entry, index }`). Omits the host level when
  * entries hit <= 1 distinct lowercased non-empty host; includes top-level host
- * folders when > 1 host is hit.
+ * nodes when > 1 host is hit.
  */
 export function buildUrlContextForest(launchpadId, rows) {
   if (!rows.length) return [];
   const hosts = new Set();
   for (const row of rows) {
-    const host = normalizedHost(row.entry);
+    const host = normalizeHost(row.entry?.Host);
     if (host) hosts.add(host);
   }
   if (hosts.size <= 1) {
@@ -271,7 +272,7 @@ export function buildUrlContextForest(launchpadId, rows) {
   const byHost = new Map();
   const hostless = [];
   for (const row of rows) {
-    const host = normalizedHost(row.entry);
+    const host = normalizeHost(row.entry?.Host);
     if (!host) {
       hostless.push(row);
       continue;
@@ -283,7 +284,7 @@ export function buildUrlContextForest(launchpadId, rows) {
   const nodes = [];
   for (const [host, hostRows] of byHost.entries()) {
     nodes.push({
-      id: `${launchpadId}:url:${host}`,
+      id: groupFolderId(launchpadId, "url", host),
       key: host,
       label: host,
       isNoPath: false,

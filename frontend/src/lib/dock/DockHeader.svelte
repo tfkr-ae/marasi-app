@@ -11,14 +11,14 @@
 	//
 	// The title never truncates: the tools that don't fit beside it at the
 	// dock's width and the text size move into a ⋯ menu, the last first.
-	import { getContext, onDestroy } from "svelte";
+	import { getContext, onDestroy, tick } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { Check, ChevronRight, LoaderCircle, MoreHorizontal, PanelLeftClose, Search, X } from "lucide-svelte";
 	import { primaryVariant, tertiaryVariant } from "../launchpad/format.js";
 	import { observeSize } from "../observeSize.js";
 	import { pageSheet } from "../overlayIsolation.js";
 	import { textScale } from "../../stores/textSizeStore.js";
-	import { activateTool, activeToolMenu, CLOSED_MENUS, fitTools, syncMenus, toggleOverflow } from "./dockHeader.js";
+	import { activateTool, activeToolMenu, CLOSED_MENUS, fitTools, nextMenuIndex, syncMenus, toggleOverflow } from "./dockHeader.js";
 
 	export let title = "";
 	/** The count beside the title, or null for none. */
@@ -119,10 +119,36 @@
 		}
 	});
 
-	function runTool(tool, fromOverflow = false) {
+	function enabledToolMenuItems() {
+		if (!toolMenuEl) return [];
+		return [...toolMenuEl.querySelectorAll('[role="menuitemradio"]:not(:disabled)')];
+	}
+
+	function focusToolMenuInitial() {
+		const items = enabledToolMenuItems();
+		if (!items.length) return;
+		const initial = items.find((item) => item.getAttribute("aria-checked") === "true") ?? items[0];
+		initial.focus();
+	}
+
+	function onToolMenuKeydown(event) {
+		const items = enabledToolMenuItems();
+		const next = nextMenuIndex(items.length, items.indexOf(document.activeElement), event.key);
+		if (next < 0) return;
+		event.preventDefault();
+		event.stopPropagation();
+		items[next].focus();
+	}
+
+	async function runTool(tool, fromOverflow = false) {
+		const prevTool = menus.toolMenu;
 		const result = activateTool(menus, tool, { fromOverflow });
 		menus = result.state;
 		if (result.runClick) tool.onClick?.();
+		if (menus.toolMenu && menus.toolMenu !== prevTool) {
+			await tick();
+			focusToolMenuInitial();
+		}
 	}
 
 	function clear() {
@@ -187,7 +213,7 @@
 								<svelte:component this={tool.icon} size={14} aria-hidden="true" class="opacity-70" />
 								<span class="flex-1 text-left">{tool.label}</span>
 								{#if tool.pressed}<Check size={13} aria-hidden="true" />{/if}
-								{#if tool.menu}<ChevronRight size={13} aria-hidden="true" class="opacity-60" />{/if}
+								{#if tool.menu}<ChevronRight size={13} aria-hidden="true" class="text-dim-60" />{/if}
 							</button>
 						{/each}
 					</div>
@@ -197,10 +223,12 @@
 		{#if openTool?.menu}
 			<div
 				bind:this={toolMenuEl}
-				class="dock-tool-menu absolute right-1 top-full z-50 mt-1 min-w-[13rem] max-w-[calc(100%-0.5rem)] border border-surface-500/30 bg-surface-50 py-1 text-xs shadow-xl dark:bg-surface-800"
+				class="dock-tool-menu absolute right-1 top-full z-50 mt-1 w-[13rem] max-w-[calc(100%-0.5rem)] border border-surface-500/30 bg-surface-50 py-1 text-xs shadow-xl focus:outline-none dark:bg-surface-800"
 				role="menu"
+				tabindex="-1"
 				aria-label={openTool.menu.ariaLabel ?? openTool.label}
 				use:pageSheet={() => (menus = CLOSED_MENUS)}
+				on:keydown={onToolMenuKeydown}
 			>
 				{#each openTool.menu.sections as section, sectionIndex (section.id)}
 					<div
@@ -215,7 +243,7 @@
 							{@const checked = option.value === section.value}
 							<button
 								type="button"
-								class="dock-tool-option flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-surface-500/15 disabled:cursor-not-allowed disabled:opacity-45"
+								class="dock-tool-option flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs enabled:hover:bg-surface-500/15 disabled:cursor-not-allowed disabled:text-dim-45"
 								role="menuitemradio"
 								aria-checked={checked}
 								disabled={option.disabled}
@@ -228,7 +256,7 @@
 								<span class="min-w-0 flex-1">
 									<span class="block truncate">{option.label}</span>
 									{#if option.disabled && option.hint}
-										<span class="block truncate text-3xs text-dim-60">{option.hint}</span>
+										<span class="block truncate text-3xs">{option.hint}</span>
 									{/if}
 								</span>
 							</button>

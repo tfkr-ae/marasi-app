@@ -140,10 +140,14 @@
             toastWarning(toastStore, "That launchpad no longer exists");
             return;
         }
-        if (!entryId) return;
+        if (!entryId) {
+            await tree?.showLaunchpad(id);
+            return;
+        }
         const show = () => tree?.showEntry(id, entryId);
         if (!needsConfirm) return show();
         // The draft stays until confirmed; the launchpad is open meanwhile.
+        await tree?.showLaunchpad(id);
         confirm(
             "Discard the draft?",
             "This launchpad's draft has unsaved edits. Loading its newest entry replaces them.",
@@ -167,6 +171,7 @@
                     restoring = true;
                     launchpadStore
                         .restoreOrphanedDraft(orphan.launchpadId)
+                        .then((id) => id && tree?.showLaunchpad(id))
                         .catch((error) => toastError(toastStore, "Error restoring the draft", error));
                 },
             },
@@ -186,17 +191,25 @@
         );
     }
 
-    async function pickEntry(launchpadId, entryId) {
+    async function pickEntry(launchpadId, entryId, { reveal = false } = {}) {
+        const show = () => reveal && tree?.showEntry(launchpadId, entryId);
         // While comparing, a click on the compared launchpad fills a side.
         const side = compareClick(get(launchpadStore), launchpadId, entryId);
         if (side === "ignore") return;
-        if (side) return launchpadStore.setCompareSide(side, entryId);
+        if (side) {
+            await launchpadStore.setCompareSide(side, entryId);
+            await show();
+            return;
+        }
         const { needsConfirm } = await launchpadStore.selectEntry(launchpadId, entryId);
-        if (!needsConfirm) return;
+        if (!needsConfirm) {
+            await show();
+            return;
+        }
         confirm(
             "Discard the draft?",
             "This launchpad's draft has unsaved edits. Loading another entry replaces them.",
-            () => launchpadStore.selectEntry(launchpadId, entryId, { force: true }),
+            () => launchpadStore.selectEntry(launchpadId, entryId, { force: true }).then(show),
         );
     }
 
@@ -698,11 +711,13 @@
         }
     }
 
-    function stepLaunchpad(direction) {
+    async function stepLaunchpad(direction) {
         const { launchpads, selectedLaunchpadId } = get(launchpadStore);
         const index = launchpads.findIndex((l) => l.ID === selectedLaunchpadId);
         const next = launchpads[index + direction];
-        if (next) launchpadStore.selectLaunchpad(next.ID);
+        if (!next) return;
+        await launchpadStore.selectLaunchpad(next.ID);
+        await tree?.showEntry(next.ID, get(launchpadStore).selectedEntryByLaunchpad[next.ID] ?? null);
     }
 
     function stepEntry(direction) {
@@ -716,7 +731,7 @@
                 : state.selectedEntryByLaunchpad[id];
         const index = entries.findIndex((e) => e.ID === from);
         const next = entries[index + direction];
-        if (next) pickEntry(id, next.ID);
+        if (next) pickEntry(id, next.ID, { reveal: true });
     }
 
     function selectedEntry() {

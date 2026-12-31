@@ -11,6 +11,7 @@ import { entrySearchQuery } from "../lib/launchpad/entrySearch.js";
 import * as selecting from "../lib/launchpad/entrySelection.js";
 import { leavesOrder, marasiMoveRefusal } from "../lib/launchpad/entryMove.js";
 import { entryLabel } from "../lib/launchpad/format.js";
+import { normalizeHost } from "../lib/launchpad/hosts.js";
 import { launchingIds, pendingLaunchIDs } from "../lib/launchPending.js";
 import { DEFAULT_SEND, addressText, connectBody, connectProblem, launchURL, parseTarget, sendProblem, sendsAlike, targetText } from "../lib/launchpad/sending.js";
 import { connectionProblem, freeName, isOpen, reopenBody } from "../lib/launchpad/connections.js";
@@ -482,7 +483,7 @@ export function launchpadHostsSupported(state) {
 function hostsOfEntries(entries) {
   const stats = new Map();
   for (const entry of entries || []) {
-    const host = typeof entry?.Host === "string" ? entry.Host.trim().toLowerCase() : "";
+    const host = normalizeHost(entry?.Host);
     if (!host) continue;
     const id = String(entry.ID ?? "");
     const existing = stats.get(host);
@@ -505,10 +506,9 @@ function hostsOfEntries(entries) {
 // Recomputes Hosts when a live request arrives: exact from loaded entries, or
 // updated in place for unloaded launchpads; untouched when the service lacks Hosts.
 function hostsOnArrival(launchpad, entries, request) {
-  if (launchpad.Hosts === null) return undefined;
+  if (!Array.isArray(launchpad?.Hosts)) return undefined;
   if (entries) return hostsOfEntries([...entries, entryFromRequest(request)]);
-  if (!Array.isArray(launchpad.Hosts)) return undefined;
-  const host = typeof request?.Host === "string" ? request.Host.trim().toLowerCase() : "";
+  const host = normalizeHost(request?.Host);
   if (!host) return launchpad.Hosts;
   if (launchpad.Hosts.length === 0 || (launchpad.EntryCount ?? 0) === launchpad.Hosts.length) {
     return [host, ...launchpad.Hosts.filter((existing) => existing !== host)];
@@ -1025,7 +1025,7 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     update((state) => {
       const launchpad = state.launchpads.find((item) => item.ID === launchpadId);
       const summary = summaryOfEntries(entries);
-      if (launchpad?.Hosts === null) delete summary.Hosts;
+      if (!Array.isArray(launchpad?.Hosts)) delete summary.Hosts;
       return {
         ...state,
         launchpads: updateSummary(state.launchpads, launchpadId, summary),
@@ -1809,11 +1809,24 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     },
 
     // The stream's request and response events carry no raw bytes, so an
-    // arrival without them reads its pair's details from Marasi.
+    // arrival without them reads its pair's details from Marasi. When a live
+    // request lands in an unloaded launchpad that already tracks multiple
+    // hosts, majority/tie-break order can flip, so schedule a summary refresh.
     onRequest: async (request) => {
       const before = current;
+      const launchpadId = launchpadOfLaunch(before, request?.ID);
+      const launchpad = launchpadId ? before.launchpads.find((item) => item.ID === launchpadId) : null;
+      const needsHostRefresh =
+        Boolean(launchpad) &&
+        !before.entriesByLaunchpad[launchpadId] &&
+        Array.isArray(launchpad.Hosts) &&
+        launchpad.Hosts.length > 1 &&
+        Boolean(normalizeHost(request?.Host));
       update((state) => arriveRequest(state, request));
-      if (current !== before && request.Raw === undefined) await refreshDetails(request.ID);
+      if (current !== before) {
+        if (needsHostRefresh) onEntriesChanged([launchpadId]);
+        if (request.Raw === undefined) await refreshDetails(request.ID);
+      }
       await selectArrivedLaunch(request?.ID);
     },
     onResponse: async (response) => {

@@ -78,26 +78,19 @@ export function collapseAll({
 }
 
 /**
- * Opens the enclosing Host group (when host-grouped), launchpad holding
- * `entryId`, and its ancestor entry-group folders for the active
- * `groupEntries` mode, overriding a collapse, so the entry's row renders.
+ * Opens the enclosing Host group (when host-grouped) and `launchpadId` itself,
+ * overriding a collapse, so the launchpad's row renders.
  */
-export function revealEntry(
+export function revealLaunchpad(
   {
     expanded,
     openGroups = {},
     openHostGroups = {},
     launchpads = [],
-    entriesByLaunchpad,
     groupLaunchpads = "flat",
-    groupEntries = "none",
-    launchFor,
   },
   launchpadId,
-  entryId,
 ) {
-  const entries = entriesByLaunchpad[launchpadId] || [];
-  const ancestors = entryAncestorFolderIds(launchpadId, entries, entryId, { groupEntries, launchFor });
   let nextHostGroups = openHostGroups;
   if (groupLaunchpads === "host") {
     const launchpad = launchpads.find((item) => item.ID === launchpadId);
@@ -107,8 +100,26 @@ export function revealEntry(
   }
   return {
     expanded: { ...expanded, [launchpadId]: true },
-    openGroups: ancestors.length ? { ...openGroups, ...allSet(ancestors, true) } : openGroups,
+    openGroups,
     openHostGroups: nextHostGroups,
+  };
+}
+
+/**
+ * Opens the enclosing Host group (when host-grouped), launchpad holding
+ * `entryId`, and its ancestor entry-group folders for the active
+ * `groupEntries` mode, overriding a collapse, so the entry's row renders.
+ * When `entryId` is null or undefined, reveals the launchpad itself.
+ */
+export function revealEntry(state, launchpadId, entryId) {
+  const base = revealLaunchpad(state, launchpadId);
+  if (!entryId) return base;
+  const { openGroups = {}, entriesByLaunchpad, groupEntries = "none", launchFor } = state;
+  const entries = entriesByLaunchpad[launchpadId] || [];
+  const ancestors = entryAncestorFolderIds(launchpadId, entries, entryId, { groupEntries, launchFor });
+  return {
+    ...base,
+    openGroups: ancestors.length ? { ...openGroups, ...allSet(ancestors, true) } : openGroups,
   };
 }
 

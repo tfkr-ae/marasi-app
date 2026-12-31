@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoExpand, collapseAll, expandAll, isHostGroupOpen, revealEntry } from "./treeExpansion.js";
+import { autoExpand, collapseAll, expandAll, isHostGroupOpen, revealEntry, revealLaunchpad } from "./treeExpansion.js";
 
 const launchpads = [{ ID: "lp1" }, { ID: "lp2" }];
 const entriesByLaunchpad = {
@@ -276,6 +276,52 @@ test("expandAll, collapseAll, and revealEntry include enclosing host groups", ()
   );
   assert.deepEqual(shownNoHost.openHostGroups, { "host:api.test": false, "no-host": true });
   assert.deepEqual(shownNoHost.expanded, { lp1: false, lp2: true });
+});
+
+test("revealLaunchpad and revealEntry with null entryId open collapsed host groups for empty or newly created launchpads", () => {
+  const hostedPads = [
+    { ID: "lp1", Hosts: ["api.test"] },
+    { ID: "lp2", Hosts: [] },
+  ];
+  const collapsed = collapseAll({
+    launchpads: hostedPads,
+    entriesByLaunchpad: { lp1: entriesByLaunchpad.lp1, lp2: [] },
+    groupLaunchpads: "host",
+    groupEntries: "status",
+  });
+
+  // Creating or jumping to an empty launchpad opens No host and expands the launchpad.
+  const revealedEmpty = revealLaunchpad(
+    { ...collapsed, launchpads: hostedPads, groupLaunchpads: "host" },
+    "lp2",
+  );
+  assert.deepEqual(revealedEmpty.openHostGroups, { "host:api.test": false, "no-host": true });
+  assert.deepEqual(revealedEmpty.expanded, { lp1: false, lp2: true });
+  assert.deepEqual(revealedEmpty.openGroups, collapsed.openGroups);
+
+  // revealEntry with entryId = null delegates cleanly to revealLaunchpad.
+  const revealedViaNull = revealEntry(
+    {
+      ...collapsed,
+      launchpads: hostedPads,
+      entriesByLaunchpad: { lp1: entriesByLaunchpad.lp1, lp2: [] },
+      groupLaunchpads: "host",
+      groupEntries: "status",
+    },
+    "lp1",
+    null,
+  );
+  assert.deepEqual(revealedViaNull.openHostGroups, { "host:api.test": true, "no-host": false });
+  assert.deepEqual(revealedViaNull.expanded, { lp1: true, lp2: false });
+  assert.deepEqual(revealedViaNull.openGroups, collapsed.openGroups);
+
+  // Flat mode leaves openHostGroups untouched.
+  const revealedFlat = revealLaunchpad(
+    { ...collapsed, launchpads: hostedPads, groupLaunchpads: "flat" },
+    "lp2",
+  );
+  assert.deepEqual(revealedFlat.openHostGroups, collapsed.openHostGroups);
+  assert.deepEqual(revealedFlat.expanded, { lp1: false, lp2: true });
 });
 
 test("host groups compose with nested URL context folders across expandAll, collapseAll, and revealEntry", () => {

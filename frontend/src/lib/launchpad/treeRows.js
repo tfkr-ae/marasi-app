@@ -3,6 +3,8 @@
 // folders or the selection change.
 
 import { endedWithoutStatus, hasEntryResponse } from "./format.js";
+import { groupFolderId } from "./groupMenu.js";
+import { normalizeHosts } from "./hosts.js";
 import { buildUrlContextForest, collectUrlFolderIds, findUrlAncestorIds } from "./urlContext.js";
 
 /** Entries a list shows before its "earlier entries" row. */
@@ -60,13 +62,7 @@ export const NO_HOST_LABEL = "No host";
 
 /** Distinct lowercased hosts for a launchpad, split into primary and extra hosts. */
 export function launchpadHostsMeta(launchpad) {
-  const allHosts = Array.isArray(launchpad?.Hosts)
-    ? [
-        ...new Set(
-          launchpad.Hosts.map((host) => (typeof host === "string" ? host.trim().toLowerCase() : "")).filter(Boolean),
-        ),
-      ]
-    : [];
+  const allHosts = normalizeHosts(launchpad?.Hosts);
   return {
     primaryHost: allHosts[0] ?? null,
     extraHosts: allHosts.slice(1),
@@ -118,6 +114,13 @@ export function groupLaunchpadsByHost(results) {
   return [...groups.values()].sort(byHostGroup);
 }
 
+// Shared unanswered fallback for status and length grouping.
+function unansweredKey(entry, launch, emptyLabel) {
+  const status = launch === undefined ? entry.Metadata?.launch?.status : launch?.Status;
+  if (status === "cancelled" || status === "failed") return status;
+  return endedWithoutStatus(entry, launch) ? emptyLabel : "pending";
+}
+
 // Folders for entries without a response code, after the code folders.
 const UNANSWERED = ["no status", "pending", "cancelled", "failed"];
 
@@ -129,9 +132,7 @@ const UNANSWERED = ["no status", "pending", "cancelled", "failed"];
  */
 export function statusKey(entry, launch = undefined) {
   if (entry.StatusCode > 0) return String(entry.StatusCode);
-  const status = launch === undefined ? entry.Metadata?.launch?.status : launch?.Status;
-  if (status === "cancelled" || status === "failed") return status;
-  return endedWithoutStatus(entry, launch) ? "no status" : "pending";
+  return unansweredKey(entry, launch, "no status");
 }
 
 // Code folders in numeric order, then the unanswered folders in UNANSWERED order.
@@ -174,17 +175,13 @@ export function lengthKey(entry, launch = undefined) {
       if (bytes <= max) return label;
     }
   }
-  const status = launch === undefined ? entry.Metadata?.launch?.status : launch?.Status;
-  if (status === "cancelled" || status === "failed") return status;
-  return endedWithoutStatus(entry, launch) ? "no response" : "pending";
+  return unansweredKey(entry, launch, "no response");
 }
 
 const FLAT_GROUP_MODES = {
   status: { keyOf: statusKey, compare: byStatus, isMuted: (key) => UNANSWERED.includes(key) },
   length: { keyOf: lengthKey, compare: byLength, isMuted: (key) => LENGTH_UNANSWERED_SET.has(key) },
 };
-
-const groupFolderId = (launchpadId, mode, key) => `${launchpadId}:${mode}:${key}`;
 
 /**
  * Every entry-group folder ID present in `entries` for `groupEntries`.
