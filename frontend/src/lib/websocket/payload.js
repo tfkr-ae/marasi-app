@@ -1,6 +1,13 @@
 // Pure WebSocket payload helpers: lossless editable-vs-hex detection for held
 // messages and exact byte encoding for WebSocket Inject (Text, Hex, Close).
-import { decodeBase64Bytes, encodeBase64Bytes, encodeUtf8 } from "../service/bytes.js";
+import {
+  decodeBase64Bytes,
+  decodeBase64Prefix,
+  decodeUtf8,
+  decodeUtf8Prefix,
+  encodeBase64Bytes,
+  encodeUtf8,
+} from "../service/bytes.js";
 
 /** Decodes a WebSocket message payload (base64 string, Uint8Array, or byte array) to Uint8Array. */
 export function payloadBytes(payload) {
@@ -89,4 +96,43 @@ export function encodeInjectPayload(opcode, payload, { encoding = "text" } = {})
   if (encoding === "hex") return encodeBase64Bytes(parseHexBytes(payload));
   if (Number(opcode) === 8) return encodeBase64Bytes(encodeClosePayload(payload));
   return encodeBase64Bytes(encodeUtf8(String(payload ?? "")));
+}
+
+/**
+ * Formats a WebSocket message payload for table previews (`preview: true`) or
+ * the detail/inject editor (`preview: false`). Truncated UTF-8 prefixes trim
+ * any trailing split multi-byte rune so previews never end in U+FFFD.
+ */
+export function formatWebSocketPayload(msg, preview = false) {
+  if (!msg?.Payload) return "";
+  let truncatedByPrefix = false;
+  let bytes;
+  if (preview) {
+    // Decode only the prefix needed for the table preview instead of
+    // decoding multi-megabyte base64 frames on every render.
+    const maxBytes = msg.Opcode === 2 || msg.IsBinary ? 33 : 320;
+    const charsNeeded = Math.ceil(maxBytes / 3) * 4;
+    truncatedByPrefix = msg.Payload.length > charsNeeded;
+    bytes = decodeBase64Prefix(msg.Payload, maxBytes);
+  } else {
+    bytes = decodeBase64Bytes(msg.Payload);
+  }
+  if (!bytes) return "";
+  const truncated = truncatedByPrefix || Boolean(msg.PayloadTruncated);
+
+  if (msg.Opcode === 8) {
+    if (bytes.length < 2) return "close";
+    const code = (bytes[0] << 8) | bytes[1];
+    const reason = truncated ? decodeUtf8Prefix(bytes.subarray(2)) : decodeUtf8(bytes.subarray(2));
+    return reason ? `close ${code}: ${reason}` : `close ${code}`;
+  }
+  if (msg.Opcode === 2 || msg.IsBinary) {
+    const hasMore = truncated || bytes.length > 32;
+    const slice = preview && bytes.length > 32 ? bytes.subarray(0, 32) : bytes;
+    const hex = hexOf(slice);
+    return preview && hasMore ? `${hex} …` : hex;
+  }
+  const text = truncated ? decodeUtf8Prefix(bytes) : decodeUtf8(bytes);
+  if (preview && (truncated || text.length > 80)) return text.slice(0, 80) + "…";
+  return text;
 }

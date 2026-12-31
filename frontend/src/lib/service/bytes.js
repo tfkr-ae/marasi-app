@@ -13,6 +13,35 @@ export function decodeUtf8(bytes) {
   return utf8Decoder.decode(bytes);
 }
 
+/**
+ * Trims a trailing incomplete UTF-8 multi-byte sequence (1–3 bytes) from a
+ * byte prefix cut at an arbitrary byte boundary so previews never end in U+FFFD.
+ * Complete UTF-8 sequences and genuine invalid bytes are left untouched.
+ */
+export function trimIncompleteUtf8(bytes) {
+  if (!bytes || bytes.length === 0) return bytes;
+  let i = bytes.length - 1;
+  let continuations = 0;
+  while (i >= 0 && (bytes[i] & 0xc0) === 0x80 && continuations < 3) {
+    i--;
+    continuations++;
+  }
+  if (i < 0) return bytes;
+  const lead = bytes[i];
+  let expected = 0;
+  if (lead >= 0xc2 && lead <= 0xdf) expected = 2;
+  else if (lead >= 0xe0 && lead <= 0xef) expected = 3;
+  else if (lead >= 0xf0 && lead <= 0xf4) expected = 4;
+  else return bytes;
+  return bytes.length - i < expected ? bytes.subarray(0, i) : bytes;
+}
+
+/** Decodes a UTF-8 byte prefix cleanly without a trailing U+FFFD from a split rune. */
+export function decodeUtf8Prefix(bytes) {
+  if (!bytes || bytes.length === 0) return "";
+  return utf8Decoder.decode(trimIncompleteUtf8(bytes));
+}
+
 /** Encodes a string to UTF-8 bytes. */
 export function encodeUtf8(text) {
   return utf8Encoder.encode(text ?? "");

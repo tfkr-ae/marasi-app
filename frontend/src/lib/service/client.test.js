@@ -2,7 +2,7 @@
 // runs here against a fake fetch and a fake EventSource-like constructor.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createServiceClient } from "./client.js";
+import { createServiceClient, WEBSOCKET_PAYLOAD_PREFIX } from "./client.js";
 import { isAborted, isSuperseded } from "./errors.js";
 import { codeIDs } from "../errorCodes.js";
 import { pendingLaunchIDs } from "../launchPending.js";
@@ -279,11 +279,11 @@ test("a handler that throws doesn't keep the event from the others", (t) => {
   assert.deepEqual(got, ["a"]);
 });
 
-test("the event stream is opened with the password", () => {
+test("the event stream is opened with the password and websocket_payload_prefix", () => {
   const { client, events } = setup();
   client.use({ url: "http://127.0.0.1:51391", password: "pw" });
   client.openEvents();
-  assert.equal(events.sources[0].url, "http://127.0.0.1:51391/events");
+  assert.equal(events.sources[0].url, `http://127.0.0.1:51391/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}`);
   assert.equal(events.sources[0].headers.Authorization, "Bearer pw");
 });
 
@@ -380,7 +380,10 @@ test("a resumed stream asks for the events after the last id it saw", () => {
   events.sources[0].emit("stream.dropped", { reason: "overflow" });
   events.sources[0].drop();
   client.openEvents({ resume: true });
-  assert.equal(events.sources[1].url, "http://127.0.0.1:52001/events?last_event_id=run.41");
+  assert.equal(
+    events.sources[1].url,
+    `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}&last_event_id=run.41`,
+  );
 });
 
 test("a fresh stream asks for no replay and forgets the last id", () => {
@@ -390,9 +393,9 @@ test("a fresh stream asks for no replay and forgets the last id", () => {
   events.sources[0].emit("log.added", {}, "run.41");
   events.sources[0].drop();
   client.openEvents();
-  assert.equal(events.sources[1].url, "http://127.0.0.1:52001/events");
+  assert.equal(events.sources[1].url, `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}`);
   client.openEvents({ resume: true });
-  assert.equal(events.sources[2].url, "http://127.0.0.1:52001/events");
+  assert.equal(events.sources[2].url, `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}`);
 });
 
 test("closing the stream on purpose keeps the last id for a resume", () => {
@@ -402,7 +405,10 @@ test("closing the stream on purpose keeps the last id for a resume", () => {
   events.sources[0].emit("log.added", {}, "run.9");
   client.closeEvents();
   client.openEvents({ resume: true });
-  assert.equal(events.sources[1].url, "http://127.0.0.1:52001/events?last_event_id=run.9");
+  assert.equal(
+    events.sources[1].url,
+    `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}&last_event_id=run.9`,
+  );
 });
 
 test("a stream reset reaches onReset with its reason, and its id is the one to resume from", () => {
@@ -417,7 +423,10 @@ test("a stream reset reaches onReset with its reason, and its id is the one to r
   assert.deepEqual(resets, ["expired"]);
   events.sources[1].drop();
   client.openEvents({ resume: true });
-  assert.equal(events.sources[2].url, "http://127.0.0.1:52001/events?last_event_id=old.9000");
+  assert.equal(
+    events.sources[2].url,
+    `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}&last_event_id=old.9000`,
+  );
 });
 
 test("a resume with no id to resume from (no event came yet) reports a reset once open", () => {
@@ -427,7 +436,7 @@ test("a resume with no id to resume from (no event came yet) reports a reset onc
   client.openEvents();
   events.sources[0].drop();
   client.openEvents({ resume: true, onReset: (reason) => resets.push(reason) });
-  assert.equal(events.sources[1].url, "http://127.0.0.1:52001/events");
+  assert.equal(events.sources[1].url, `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}`);
   assert.deepEqual(resets, []);
   events.sources[1].open();
   assert.deepEqual(resets, ["none"]);
@@ -441,14 +450,20 @@ test("a fresh stream whose first event is stream.connected resumes from its id w
   events.sources[0].emit("stream.connected", {}, "run.0");
   events.sources[0].drop();
   client.openEvents({ resume: true, onReset: (reason) => resets.push(reason) });
-  assert.equal(events.sources[1].url, "http://127.0.0.1:52001/events?last_event_id=run.0");
+  assert.equal(
+    events.sources[1].url,
+    `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}&last_event_id=run.0`,
+  );
   events.sources[1].open();
   assert.deepEqual(resets, []);
 
   // Repeated quiet drops keep the initial id and still do not trigger a reset.
   events.sources[1].drop();
   client.openEvents({ resume: true, onReset: (reason) => resets.push(reason) });
-  assert.equal(events.sources[2].url, "http://127.0.0.1:52001/events?last_event_id=run.0");
+  assert.equal(
+    events.sources[2].url,
+    `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}&last_event_id=run.0`,
+  );
   events.sources[2].open();
   assert.deepEqual(resets, []);
 });

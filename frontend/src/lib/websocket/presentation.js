@@ -229,13 +229,20 @@ export function payloadFormat(message, text) {
   return resolveBodyFormat({ bodyPreview: text });
 }
 
+// The message's payload byte length: prefers `PayloadSize` when supplied by a
+// prefix read so truncated messages show their true full size before fetch.
+function payloadByteLength(message) {
+  if (typeof message?.PayloadSize === "number") return message.PayloadSize;
+  return payloadBytes(message).length;
+}
+
 // A note when the payload shown is not the message: not kept, partly kept,
 // or still compressed. "" when the payload is the message.
 export function payloadNote(message) {
   const metadata = message?.Metadata || {};
   if (metadata.too_large) {
     const limit = `the message passed the size limit after ${formatSize(metadata.size_seen)}.`;
-    const kept = payloadBytes(message).length;
+    const kept = payloadByteLength(message);
     return kept
       ? `Showing only the first ${formatSize(kept)}: ${limit}`
       : `Payload not kept: ${limit}`;
@@ -272,7 +279,7 @@ const DIRECTIONS = {
 export function messageProperties(message) {
   const metadata = message?.Metadata || {};
   const direction = DIRECTIONS[message?.Direction] ?? String(message?.Direction ?? "");
-  const kept = formatSize(payloadBytes(message).length);
+  const kept = formatSize(payloadByteLength(message));
   return {
     type: MESSAGE_TYPES[message?.Opcode] ?? String(message?.Opcode ?? ""),
     direction: metadata.generated ? `${direction} (sent by Marasi)` : direction,
@@ -283,6 +290,54 @@ export function messageProperties(message) {
         : kept,
     frames: String(message?.FrameCount ?? ""),
     compressed: message?.Compressed ? "yes" : "no",
+  };
+}
+
+/**
+ * Header count text for the WebSocket modal. When `total` (from the server's
+ * `message_count`) is known, shows the exact total even while older pages are
+ * still loading. When `total` is null (older Marasi), keeps the `N+` fallback.
+ */
+export function messageCountHeader({ loaded = 0, total = null, hasMore = false, loading = false } = {}) {
+  const known = typeof total === "number" ? Math.max(total, loaded) : null;
+  if (known !== null) {
+    if (hasMore && loading) return `${known.toLocaleString()} messages · Loading…`;
+    return `${known.toLocaleString()} messages`;
+  }
+  if (hasMore) {
+    return loaded ? `${loaded.toLocaleString()}+ messages${loading ? " · Loading…" : ""}` : "";
+  }
+  return `${loaded.toLocaleString()} messages`;
+}
+
+const listIdIndex = new WeakMap();
+
+function indexOfMessages(list) {
+  let map = listIdIndex.get(list);
+  if (!map) {
+    map = new Map();
+    for (let i = 0; i < list.length; i++) map.set(list[i].ID, i);
+    listIdIndex.set(list, map);
+  }
+  return map;
+}
+
+/**
+ * Row-number resolver `(message, index) => number | ""` for the Stream table.
+ * While older pages are still loading (`hasMore`):
+ * - with a known `total`, numbers the loaded newest suffix as `(total - loaded + 1)..total`
+ *   so row numbers stay stable as older pages prepend and live messages arrive;
+ * - with `total === null` (older Marasi), leaves `#` blank until all pages land.
+ */
+export function messageRowNumber({ messages = [], total = null, hasMore = false, searching = false } = {}) {
+  if (searching) return (_message, index) => index + 1;
+  const known = typeof total === "number" ? Math.max(total, messages.length) : null;
+  if (hasMore && known === null) return () => "";
+  const offset = hasMore && known !== null ? Math.max(0, known - messages.length) : 0;
+  return (message, index) => {
+    if (messages[index]?.ID === message.ID) return offset + index + 1;
+    const at = indexOfMessages(messages).get(message.ID);
+    return at !== undefined ? offset + at + 1 : offset + index + 1;
   };
 }
 

@@ -36,7 +36,7 @@ test("RelayEventSource parses url, password, and last_event_id and preserves Fet
   const bridge = fakeRelayBridge();
   const EventSource = createRelayEventSource(bridge);
 
-  const source = new EventSource("http://127.0.0.1:51391/events?last_event_id=run.41", {
+  const source = new EventSource("http://127.0.0.1:51391/events?websocket_payload_prefix=512&last_event_id=run.41", {
     headers: { Authorization: "Bearer s3cret" },
   });
   let opened = 0;
@@ -48,7 +48,7 @@ test("RelayEventSource parses url, password, and last_event_id and preserves Fet
   await flush();
   assert.equal(bridge.subscribed.length, 1);
   const { subId, url, password, lastEventId } = bridge.subscribed[0];
-  assert.equal(url, "http://127.0.0.1:51391/events");
+  assert.equal(url, "http://127.0.0.1:51391/events?websocket_payload_prefix=512");
   assert.equal(password, "s3cret");
   assert.equal(lastEventId, "run.41");
   assert.equal(bridge.listenerCount(), 1);

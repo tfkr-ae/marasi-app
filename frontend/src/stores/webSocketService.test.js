@@ -5,8 +5,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
 import { serviceError } from "../lib/service/errors.js";
-import { createWebSocketApi, toConnection, toMessage, toProgress, toHeldMessage } from "./webSocketApi.js";
-import { createWebSocketStore, OLDER_FAILED, READ_FAILED } from "./createWebSocketStore.js";
+import {
+  createWebSocketApi,
+  toConnection,
+  toMessage,
+  toProgress,
+  toHeldMessage,
+  WEBSOCKET_PAYLOAD_PREFIX,
+} from "./webSocketApi.js";
+import { createWebSocketStore, FULL_MESSAGE_FAILED, OLDER_FAILED, READ_FAILED } from "./createWebSocketStore.js";
 
 const b64 = (text) => Buffer.from(text).toString("base64");
 const unb64 = (data) => Buffer.from(data, "base64").toString();
@@ -24,6 +31,7 @@ const connection = (overrides = {}) => ({
   close_reason: "",
   deflate: { server_no_context_takeover: true, client_no_context_takeover: false, server_max_window_bits: 15, client_max_window_bits: 15 },
   removed_extensions: [],
+  message_count: 3,
   ...overrides,
 });
 
@@ -56,8 +64,10 @@ const heldMessage = (id, requestId = "up1", at = "2026-11-06T22:01:00+04:00") =>
 });
 
 // `messages` newest first, as the service pages them, `pageSize` at a time.
-function fakeService({ conn = connection(), messages = [3, 2, 1].map(message), held = [], pageSize = 2 } = {}) {
-  const state = { conn, messages, held, websocket_intercept: false, calls: [] };
+// When `fullMessages` is supplied (id -> raw server message), GET /websocket/conn1/message/{id}
+// answers from it; otherwise it falls back to `messages`.
+function fakeService({ conn = connection(), messages = [3, 2, 1].map(message), fullMessages = null, held = [], pageSize = 2 } = {}) {
+  const state = { conn, messages, fullMessages, held, websocket_intercept: false, calls: [] };
   const refuse = (method, path, status, error) => {
     throw serviceError({ method, path, status, body: { error } });
   };
@@ -71,6 +81,13 @@ function fakeService({ conn = connection(), messages = [3, 2, 1].map(message), h
         const items = state.messages.slice(start, start + pageSize);
         const next = state.messages[start + pageSize];
         return { items, next_cursor: next ? next.id : null };
+      }
+      let single;
+      if ((single = /^\/websocket\/conn1\/message\/([^/]+)$/.exec(path))) {
+        const id = single[1];
+        const found = state.fullMessages?.[id] ?? state.messages.find((m) => m.id === id);
+        if (!found) refuse("GET", path, 404, "not_found");
+        return found;
       }
       if (path === "/checkpoint") {
         const items = state.held.filter((item) => !query?.kind || item.type === query.kind);
@@ -420,4 +437,164 @@ test("loading 50,000 messages across 100 pages batches landings linearly", async
   // Geometric batching avoids 100 full-list copies (O(N) landings, not O(N^2)).
   assert.ok(updates <= 12, `expected <= 12 store updates across 100 pages, got ${updates}`);
   assert.ok(elapsed < 500, `expected linear CPU time for 50,000 messages, got ${elapsed.toFixed(1)} ms`);
+});
+
+test("GetWebSocketMessagesPage requests payload_prefix, maps prefix fields, and loadFullMessage fetches and caches once", async () => {
+  const fullPayload = "FULL-PAYLOAD-" + "x".repeat(2048);
+  const prefixMsg = {
+    ...message(2),
+    payload: b64("FULL-PAYLOAD-xxx"),
+    payload_size: fullPayload.length,
+    payload_truncated: true,
+  };
+  const smallMsg = {
+    ...message(1),
+    payload_size: 9,
+    payload_truncated: false,
+  };
+  const fullMsg = {
+    ...message(2),
+    payload: b64(fullPayload),
+  };
+  const { service, store } = setup({
+    conn: connection({ message_count: 2 }),
+    messages: [prefixMsg, smallMsg],
+    fullMessages: { m2: fullMsg },
+  });
+
+  store.open("up1");
+  await store.populate("up1");
+
+  const listCall = service.calls.find(([, p]) => p === "/websocket/conn1/message");
+  assert.equal(listCall[2].payload_prefix, WEBSOCKET_PAYLOAD_PREFIX);
+
+  const [m1, m2] = get(store).messagesByRequestId.up1;
+  assert.deepEqual([m1.PayloadTruncated, m1.PayloadSize], [false, 9]);
+  assert.deepEqual([m2.PayloadTruncated, m2.PayloadSize, m2.ConnectionID], [true, fullPayload.length, "conn1"]);
+
+  // Non-truncated message returns immediately without calling GET /websocket/conn1/message/m1.
+  const gotSmall = await store.loadFullMessage("up1", m1);
+  assert.equal(gotSmall.ID, "m1");
+  assert.equal(service.calls.filter(([, p]) => p.startsWith("/websocket/conn1/message/")).length, 0);
+
+  // Concurrent calls (e.g. select + Copy to Inject) deduplicate into one HTTP GET.
+  const [a, b] = await Promise.all([store.loadFullMessage("up1", m2), store.loadFullMessage("up1", m2)]);
+  assert.equal(service.calls.filter(([, p]) => p === "/websocket/conn1/message/m2").length, 1);
+  assert.equal(unb64(a.Payload), fullPayload);
+  assert.equal(unb64(b.Payload), fullPayload);
+  assert.equal(a.PayloadTruncated, false);
+  assert.equal(a.PayloadSize, fullPayload.length);
+
+  // Store list is patched in place and subsequent calls hit cache with zero extra fetches.
+  const patched = get(store).messagesByRequestId.up1.find((m) => m.ID === "m2");
+  assert.equal(patched.PayloadTruncated, false);
+  assert.equal(unb64(patched.Payload), fullPayload);
+  const cached = await store.loadFullMessage("up1", m2);
+  assert.equal(unb64(cached.Payload), fullPayload);
+  assert.equal(service.calls.filter(([, p]) => p === "/websocket/conn1/message/m2").length, 1);
+
+  // Duplicate truncated live event or resync never regresses the full payload back to a prefix.
+  store.onLiveEvents([{ message: toMessage(prefixMsg) }]);
+  assert.equal(unb64(get(store).messagesByRequestId.up1.find((m) => m.ID === "m2").Payload), fullPayload);
+  assert.equal(get(store).messagesByRequestId.up1.find((m) => m.ID === "m2").PayloadTruncated, false);
+
+  await store.resync();
+  assert.equal(unb64(get(store).messagesByRequestId.up1.find((m) => m.ID === "m2").Payload), fullPayload);
+  assert.equal(get(store).messagesByRequestId.up1.find((m) => m.ID === "m2").PayloadTruncated, false);
+});
+
+test("live truncated websocket.message increments MessageCount without auto-fetching full payload until loadFullMessage", async () => {
+  const fullLive = "LIVE-BIG-" + "z".repeat(4096);
+  const truncatedLive = {
+    ...message(4),
+    payload: b64("LIVE-BIG-zzz"),
+    payload_size: fullLive.length,
+    payload_truncated: true,
+  };
+  const { service, store } = setup({
+    conn: connection({ message_count: 3 }),
+    messages: [3, 2, 1].map(message),
+    fullMessages: { m4: { ...message(4), payload: b64(fullLive) } },
+  });
+  store.open("up1");
+  await store.populate("up1");
+  assert.equal(get(store).connectionsByRequestId.up1.MessageCount, 3);
+
+  // Duplicate m3 + new truncated m4 -> MessageCount increments by 1 (to 4), zero single-message GETs.
+  store.onLiveEvents([
+    { message: toMessage(message(3)) },
+    { message: toMessage(truncatedLive) },
+  ]);
+  assert.equal(get(store).connectionsByRequestId.up1.MessageCount, 4);
+  assert.equal(service.calls.filter(([, p]) => p.startsWith("/websocket/conn1/message/")).length, 0);
+  const liveInStore = get(store).messagesByRequestId.up1.find((m) => m.ID === "m4");
+  assert.equal(liveInStore.PayloadTruncated, true);
+  assert.equal(liveInStore.PayloadSize, fullLive.length);
+
+  // Selecting / copying m4 fetches the full payload on demand.
+  const full = await store.loadFullMessage("up1", liveInStore);
+  assert.equal(unb64(full.Payload), fullLive);
+  assert.equal(service.calls.filter(([, p]) => p === "/websocket/conn1/message/m4").length, 1);
+});
+
+test("loadFullMessage handles failure with FULL_MESSAGE_FAILED and allows retry, and works on search matches", async () => {
+  let failOnce = true;
+  const fullBody = "SEARCH-HIT-" + "q".repeat(1024);
+  const { service, store } = setup({
+    conn: connection({ message_count: 1 }),
+    messages: [],
+    fullMessages: { m9: { ...message(9), payload: b64(fullBody) } },
+  });
+  const baseGet = service.client.get;
+  service.client.get = async (path, query) => {
+    if (path === "/websocket/conn1/message/m9" && failOnce) {
+      failOnce = false;
+      throw new TypeError("network blip");
+    }
+    return baseGet(path, query);
+  };
+  store.open("up1");
+  const searchHit = toMessage({
+    ...message(9),
+    payload: b64("SEARCH-HIT"),
+    payload_size: fullBody.length,
+    payload_truncated: true,
+  });
+
+  await assert.rejects(store.loadFullMessage("up1", searchHit), /network blip/);
+  assert.equal(get(store).messageReadsByRequestId.up1.m9.error, FULL_MESSAGE_FAILED);
+
+  // Retry succeeds and caches the full search match.
+  const loaded = await store.loadFullMessage("up1", searchHit);
+  assert.equal(unb64(loaded.Payload), fullBody);
+  assert.equal(get(store).messageReadsByRequestId.up1.m9.error, "");
+  assert.equal(unb64(get(store).messageReadsByRequestId.up1.m9.message.Payload), fullBody);
+});
+
+test("older Marasi without message_count or payload_truncated keeps MessageCount null and never calls single-message route", async () => {
+  const legacyConn = connection();
+  delete legacyConn.message_count;
+  const { service, store } = setup({
+    conn: legacyConn,
+    messages: [2, 1].map(message),
+  });
+  store.open("up1");
+  await store.populate("up1");
+
+  const state = get(store);
+  assert.equal(state.connectionsByRequestId.up1.MessageCount, null);
+  assert.equal(state.messagesByRequestId.up1[0].PayloadTruncated, false);
+  assert.equal(state.messagesByRequestId.up1[0].PayloadSize, null);
+
+  // Live arrival on older Marasi keeps MessageCount null and never triggers single-message fetch.
+  store.onLiveEvents([{ message: toMessage(message(3)) }]);
+  assert.equal(get(store).connectionsByRequestId.up1.MessageCount, null);
+  assert.equal(get(store).messagesByRequestId.up1.length, 3);
+  await store.loadFullMessage("up1", get(store).messagesByRequestId.up1[2]);
+  assert.equal(service.calls.filter(([, p]) => p.startsWith("/websocket/conn1/message/")).length, 0);
+
+  // Connection mapping from websocket.opened / websocket.closed also maps MessageCount (or null).
+  assert.equal(toConnection(legacyConn).MessageCount, null);
+  assert.equal(toConnection(connection({ message_count: 0 })).MessageCount, 0);
+  assert.equal(toConnection(connection({ message_count: 42 })).MessageCount, 42);
 });

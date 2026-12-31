@@ -25,7 +25,7 @@ import {
 import { isSuperseded } from "../service/errors.js";
 import { websocketTab } from "../keybindings/app.js";
 import { webSocketStore } from "../../stores/webSocketStore";
-import { upgradeFromRequest, upgradePresentation } from "../websocket/presentation.js";
+import { messageCountHeader, upgradeFromRequest, upgradePresentation } from "../websocket/presentation.js";
 import { progressChip } from "../websocket/progress.js";
 import { MESSAGE_KINDS } from "./kinds.js";
 import WebSocketCheckpoint from "../components/WebSocketCheckpoint.svelte";
@@ -99,18 +99,18 @@ export const websocketKind = {
 			const host = request?.Request?.Host || connection?.Host || "";
 			const path = request?.Request?.Path || connection?.Path || "";
 			const progress = $ws.progressByRequestId[requestId];
-			const count = ($ws.messagesByRequestId[requestId] || []).length;
+			const loaded = ($ws.messagesByRequestId[requestId] || []).length;
 			const history = $ws.historyByRequestId[requestId];
 			const more = !history || history.hasMore;
 			return {
 				upgrade,
 				url: `${transport}://${host}${path}`,
-				// While older messages are left, show at least this many (blank before page one).
-				count: more
-					? count
-						? `${count.toLocaleString()}+ messages${history?.loading ? " · Loading…" : ""}`
-						: ""
-					: `${count.toLocaleString()} messages`,
+				count: messageCountHeader({
+					loaded,
+					total: connection?.MessageCount ?? null,
+					hasMore: more,
+					loading: Boolean(history?.loading),
+				}),
 				chip: progress ? progressChip(progress) : null,
 			};
 		});
