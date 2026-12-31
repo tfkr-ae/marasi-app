@@ -1,4 +1,4 @@
-// Chrome paths and profiles live in this machine's marasi_config.yaml, so
+// Chrome paths and profiles live in this machine's marasi.db, so
 // the service's chrome.* events describe them only on the local connection.
 import { test } from "node:test";
 import assert from "node:assert/strict";

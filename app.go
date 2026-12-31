@@ -28,7 +28,7 @@ type App struct {
 	emitEvent emitFunc
 	// launchChrome starts Chrome with the paths and profiles in Marasi's
 	// config (chrome.go). Tests replace it. marasiConfigDir is Marasi's config
-	// directory: marasi_config.yaml with those paths and profiles
+	// directory: marasi.db with those paths and profiles
 	// (chrome_config.go), and the profiles' user-data directories.
 	launchChrome    func(ChromeLaunch) error
 	marasiConfigDir string
