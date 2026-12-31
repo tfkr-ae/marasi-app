@@ -563,6 +563,8 @@ declare namespace Marasi {
     entry_count: number;
     /** The newest entry's, or null. */
     last_status_code: number | null;
+    /** Distinct lowercased hosts across entries, ordered by frequency then recency. */
+    hosts: string[];
   }
   interface LaunchpadEntry extends PairSummary {
     /** The entry's own name, "" for none. */
