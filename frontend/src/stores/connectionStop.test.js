@@ -174,8 +174,8 @@ test("start() from stopped starts the instance on its project and loads it in fu
     ["connectLocal", "local"],
     ["use", "http://127.0.0.1:51391"],
     "readStatus",
-    "openEvents",
     ["reloadProject", "/p/engagement.marasi"],
+    "openEvents",
   ]);
   assert.equal(connected.owned, true);
 });

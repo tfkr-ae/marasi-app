@@ -39,9 +39,9 @@ test("a CLI mismatch holds the first load and closes the stream; Continue loads 
 
   const kept = run(...connected, { type: "CLI_MISMATCH", mismatch }, { type: "KEEP_SERVICE_VERSION" });
   assert.equal(kept.state.cliMismatch, null);
-  const [open, load] = kept.steps.slice(-2);
-  assert.equal(open.type, "open-events");
+  const load = kept.steps.at(-1);
   assert.equal(load.type, "load-project");
+  assert.equal(load.openEvents, true);
   assert.equal(load.skipCLICheck, true);
   assert.equal(load.status.project, "/p/work.marasi");
 });
@@ -82,7 +82,7 @@ test("the store loads at once when the running service matches the carried CLI",
   store.start();
   await settle();
   await settle();
-  assert.deepEqual(calls, ["openEvents", ["cliMismatch", "local", "01.11.2026"], ["loadProject", "/p/work.marasi"]]);
+  assert.deepEqual(calls, [["cliMismatch", "local", "01.11.2026"], ["loadProject", "/p/work.marasi"], "openEvents"]);
   assert.equal(get(store).cliMismatch, null);
 });
 
@@ -98,7 +98,7 @@ test("the store holds the load on a mismatch until Continue", async () => {
   calls.length = 0;
   store.keepServiceVersion();
   await settle();
-  assert.deepEqual(calls, ["openEvents", ["loadProject", "/p/work.marasi"]]);
+  assert.deepEqual(calls, [["loadProject", "/p/work.marasi"], "openEvents"]);
 });
 
 test("a restart that reconnects clears the mismatch", () => {

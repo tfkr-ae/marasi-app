@@ -308,6 +308,16 @@ export function createWorkshopStore(api, { newId = defaultNewId } = {}) {
       if (watchers > 0) await startBenchRead();
     },
 
+    /** Hydrates project token and hook status from GET /project/bootstrap (zero HTTP unless watched). */
+    async hydrate({ service, hook } = {}, { resync = false } = {}) {
+      if (!service || !hook) return resync ? this.resync() : this.load();
+      reads.hook.start();
+      const project = { path: service.project ?? "", token: service.project_token ?? "" };
+      update({ project });
+      applyHookStatus(toHookStatus(hook));
+      if (watchers > 0) await startBenchRead(resync ? { same: true } : undefined);
+    },
+
     /** Refreshes server state in place, keeping selection, search, filters, and dirty drafts. */
     async resync() {
       if (watchers > 0) await startBenchRead({ same: true });

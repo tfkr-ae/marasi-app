@@ -4,7 +4,8 @@
 	// Items | Rules switch. State lives in checkpointStore (see
 	// stores/createCheckpointStore.js); this file wires the actions, the
 	// confirmations, the toasts and the checkpoint.* shortcuts.
-	import { onDestroy } from "svelte";
+	import { onDestroy, onMount } from "svelte";
+	import { projectData } from "../../stores/projectData.js";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { ArrowLeft, ArrowRight, CornerDownRight, CornerLeftDown, EditIcon, Eye, FileCode, FilePenLine, Forward, ListChecks, ListX, PanelLeft, RotateCcw, SquarePlay, ToggleLeft, Waves } from "lucide-svelte";
 	import MarasiMenu from "../../lib/components/MarasiMenu/MarasiMenu.svelte";
@@ -35,6 +36,10 @@
 	// The checkpoint.item and checkpoint.rules contexts follow the open view.
 	$: checkpointView.set(view);
 	onDestroy(() => checkpointView.set("item"));
+	onMount(() => {
+		projectData.ensureLoaded("checkpointRules").catch((err) => console.error("Loading Checkpoint rules failed:", err));
+	});
+	$: if ($store.items.length > 0) projectData.ensureLoaded("launchpad").catch(() => {});
 	let collapsed = new Set();
 	let checkpointDock;
 	let workspace;

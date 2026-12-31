@@ -1,9 +1,14 @@
 <script>
+	import { onMount } from "svelte";
 	import { getModalStore } from "@skeletonlabs/skeleton";
 	import { Eye, RefreshCw, X } from "lucide-svelte";
 	import { armoryStore } from "../../stores/armoryStore";
+	import { projectData } from "../../stores/projectData.js";
 
 	const modalStore = getModalStore();
+	onMount(() => {
+		projectData.ensureLoaded("armory").catch(() => {});
+	});
 	let input = "";
 	let previewedWordlist = null;
 	let previewEntries = [];

@@ -38,6 +38,7 @@
 		modeCurrent,
 	} from "@skeletonlabs/skeleton";
 	import { onDestroy, onMount, tick } from "svelte";
+	import { projectData } from "../../stores/projectData.js";
 	import { settingsSection } from "../../lib/settingsSection.js";
 	import { recallSettings, rememberSettings, settingsView } from "../../lib/settingsMemory.js";
 	import GlobalScopeSection from "../../lib/compass/GlobalScopeSection.svelte";
@@ -750,6 +751,9 @@
 	}
 
 	onMount(() => {
+		projectData.ensureLoaded("waypoints").catch((error) => {
+			console.error("Reading waypoints failed:", error);
+		});
 		ledgerStore.loadDefaultExclusion().catch((error) => {
 			console.error("Reading the default content types failed:", error);
 		});

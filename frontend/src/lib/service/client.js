@@ -303,9 +303,9 @@ export function createServiceClient({ fetch, EventSource }) {
      * the stream ends or fails, with `{status}` when the service refused it
      * (401 for a refused password). The client never reconnects by itself.
      */
-    openEvents({ onOpen = () => {}, onDrop = () => {}, onReset = () => {}, resume = false } = {}) {
+    openEvents({ onOpen = () => {}, onDrop = () => {}, onReset = () => {}, resume = false, lastEventId: initialEventId } = {}) {
       this.closeEvents();
-      if (!resume) lastEventId = "";
+      if (!resume) lastEventId = initialEventId || "";
       const query = { websocket_payload_prefix: WEBSOCKET_PAYLOAD_PREFIX };
       if (lastEventId) query.last_event_id = lastEventId;
       const unresumable = resume && !lastEventId;

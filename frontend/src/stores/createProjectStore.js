@@ -359,12 +359,17 @@ export function createProjectStore(api, timers = globalThis) {
 
   // Loads the project the service switched to, at `path`, and remounts the
   // pages, while `live()`.
-  async function load(path, live) {
+  async function load(path, live, { openEvents } = {}) {
     const remount = () => store.update((state) => ({ ...state, generation: state.generation + 1 }));
     updateOpening((state) => withSwitched({ ...state, path }));
     loading = path;
     try {
-      await api.loadProject(path, (signal) => live() && updateOpening((state) => withLoadPart(state, signal)), live);
+      await api.loadProject(
+        path,
+        (signal) => live() && updateOpening((state) => withLoadPart(state, signal)),
+        live,
+        { openEvents },
+      );
     } catch (error) {
       if (!live()) return superseded;
       loadEnded();
@@ -392,12 +397,12 @@ export function createProjectStore(api, timers = globalThis) {
    * found another project or a restarted service, and asked already.
    * `current()` false supersedes it, as a newer run does.
    */
-  async function reload(path, { current } = {}) {
+  async function reload(path, { current, openEvents } = {}) {
     lastTarget = { path };
     const { run, live } = claim(current);
     const finish = begin(projectName(path), path, run, live);
     try {
-      return await load(path, live);
+      return await load(path, live, { openEvents });
     } finally {
       finish();
     }
@@ -409,7 +414,7 @@ export function createProjectStore(api, timers = globalThis) {
    * project, or `{status: "superseded"}` when a newer run began or
    * `current()` turned false first.
    */
-  async function loadService(path, { current } = {}) {
+  async function loadService(path, { current, openEvents } = {}) {
     const { live } = claim(current);
     patch({ startupPart: null });
     // projectData reports the part of the first store still loading, so
@@ -420,7 +425,7 @@ export function createProjectStore(api, timers = globalThis) {
       if (live() && next) patch({ startupPart: next });
     };
     try {
-      await api.loadProject(path, part, live);
+      await api.loadProject(path, part, live, { openEvents });
     } catch (error) {
       if (!live()) return superseded;
       throw error;

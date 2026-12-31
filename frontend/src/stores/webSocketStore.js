@@ -2,7 +2,7 @@
 // createWebSocketStore.js and the API shapes in webSocketApi.js; this file
 // binds them to the app's client and routes the stream's websocket.* and
 // WebSocket checkpoint.* events.
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { service } from "../lib/service/index.js";
 import { toSettled } from "./checkpointApi.js";
 import { createWebSocketStore } from "./createWebSocketStore.js";
@@ -21,6 +21,17 @@ export const webSocketStore = createWebSocketStore(webSocketApi);
 projectData.register("websocket", {
   signal: loadSignals.traffic,
   clear: webSocketStore.clear,
+  hydrate: (bootstrap) => {
+    if (typeof bootstrap?.checkpoint?.websocket_intercept === "boolean") {
+      webSocketStore.setInterceptFlag(bootstrap.checkpoint.websocket_intercept);
+    }
+    const state = get(webSocketStore);
+    const hasOpen =
+      Object.keys(state.messagesByRequestId).length > 0 ||
+      Object.keys(state.connectionsByRequestId).length > 0 ||
+      Object.keys(state.interceptionsByRequestId).length > 0;
+    if (hasOpen) return webSocketStore.resync();
+  },
   load: webSocketStore.populateInterceptFlag,
   resync: webSocketStore.resync,
 });

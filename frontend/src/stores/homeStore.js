@@ -17,6 +17,7 @@ export const listenerActive = derived(homeStore, ($home) => $home.listener.statu
 projectData.register("home", {
   signal: loadSignals.logs,
   clear: homeStore.clear,
+  hydrate: homeStore.hydrate,
   load: homeStore.populate,
   resync: homeStore.resync,
 });

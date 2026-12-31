@@ -21,6 +21,11 @@ export function clearClientSettingsCache(client) {
   primed.delete(client);
 }
 
+/** Seeds the primed cache directly from a bootstrap snapshot (zero HTTP). */
+export function seedClientSettings(client, items) {
+  primed.set(client, Promise.resolve(Array.isArray(items) ? items : []));
+}
+
 export function primeClientSettings(client) {
   const pending = Promise.resolve(client.get(`/client-settings/${APP_CLIENT}`)).then(
     (answer) => answer?.items ?? [],

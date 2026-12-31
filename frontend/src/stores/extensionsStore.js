@@ -22,6 +22,10 @@ projectData.register("installedExtensions", {
     queueLog.clear();
     extensionsStore.clear();
   },
+  hydrate: (bootstrap, options) =>
+    extensionsStore
+      .hydrate({ service: bootstrap.service, rigs: bootstrap.rigs }, options)
+      .catch((err) => console.error("Hydrating the extensions failed:", err)),
   load: () => extensionsStore.load().catch((err) => console.error("Reading the extensions failed:", err)),
   resync: extensionsStore.resync,
 });

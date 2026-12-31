@@ -46,20 +46,24 @@ export function toStatusClasses(items) {
   return classes;
 }
 
+/** GET /dashboard, or bootstrap.dashboard, as Home's counts. */
+export function toDashboard(d) {
+  return {
+    requests: d.pairs,
+    notes: d.notes,
+    launchpads: d.launchpads,
+    intercepted: d.intercepted,
+    interceptedComplete: d.intercepted_count?.complete !== false,
+    // The open project's size on disk; null when the service can't
+    // read it or, being older than marasi 87dd84e, doesn't send it.
+    projectBytes: typeof d.project_bytes === "number" ? d.project_bytes : null,
+  };
+}
+
 export function createHomeApi(client) {
   return {
     async dashboard() {
-      const d = await client.get("/dashboard");
-      return {
-        requests: d.pairs,
-        notes: d.notes,
-        launchpads: d.launchpads,
-        intercepted: d.intercepted,
-        interceptedComplete: d.intercepted_count?.complete !== false,
-        // The open project's size on disk; null when the service can't
-        // read it or, being older than marasi 87dd84e, doesn't send it.
-        projectBytes: typeof d.project_bytes === "number" ? d.project_bytes : null,
-      };
+      return toDashboard(await client.get("/dashboard"));
     },
     async statusClasses() {
       const counts = await client.get("/traffic/count/by-field", { field: "status_code" });

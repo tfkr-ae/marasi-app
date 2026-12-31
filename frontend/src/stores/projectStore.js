@@ -9,7 +9,8 @@ import { activeProject, resetProject } from "../stores.js";
 import { createProjectApi } from "./projectApi.js";
 import { createProjectStore } from "./createProjectStore.js";
 import { projectData } from "./projectData.js";
-import { APP_CLIENT, clearClientSettingsCache, primeClientSettings } from "./clientSettingsApi.js";
+import { createProjectLoader } from "./projectBootstrap.js";
+import { APP_CLIENT, clearClientSettingsCache } from "./clientSettingsApi.js";
 import { activeConnectionId } from "./activeConnection.js";
 import { interfaceStores } from "./interfaceStoresStore.js";
 import { toolDocuments } from "../lib/tools/documents.js";
@@ -23,29 +24,11 @@ import "./serviceLogStore.js";
  * next. It stops once `live()` is false (a newer load superseded it).
  * Stores join through projectData.register (projectData.js).
  */
-export async function loadProject(path, part = () => {}, live = () => true) {
-  clearClientSettingsCache(service);
-  await resetProject(projectName(path), live);
-  if (live()) primeClientSettings(service);
-  try {
-    await projectData.load(part, live);
-  } finally {
-    clearClientSettingsCache(service);
-  }
-}
-
-/**
- * Brings every store up to date in place after a stream reset (expired or invalid) on the same
- * project: drafts, selection, scroll and open drawers stay.
- */
-export async function resyncProject() {
-  primeClientSettings(service);
-  try {
-    return await projectData.resync();
-  } finally {
-    clearClientSettingsCache(service);
-  }
-}
+export const { loadProject, resyncProject } = createProjectLoader({
+  client: service,
+  projectData,
+  resetProject: (path, live) => resetProject(projectName(path), live),
+});
 
 export const projectStore = createProjectStore(
   createProjectApi(service, {

@@ -33,7 +33,7 @@ test("a remote connects, loads its project and keeps its kind", () => {
   assert.equal(state.connection.kind, "remote");
   assert.equal(state.url, lab.url);
   assert.equal(state.owned, false);
-  assert.deepEqual(types, ["connect-remote", "open-events", "load-project"]);
+  assert.deepEqual(types, ["connect-remote", "load-project"]);
 });
 
 test("a refused password asks for it and never retries on a timer", () => {
@@ -113,7 +113,8 @@ test("a confirmed switch closes the stream, clears the stores and reaches the ot
 
   const connected = reduce(state, { type: "CONNECTED", id: "remote-1", url: lab.url, status: labStatus });
   // The pages remount on the other service's project.
-  assert.deepEqual(connected.steps.map((s) => s.type), ["open-events", "reload-project"]);
+  assert.deepEqual(connected.steps.map((s) => s.type), ["reload-project"]);
+  assert.equal(connected.steps[0].openEvents, true);
 });
 
 test("switching to the active or an unknown connection is refused", () => {
@@ -194,8 +195,8 @@ test("the store switches to a remote and back, with the guard each time", async 
     ["connectionPassword", "remote-1"],
     ["use", { url: lab.url, password: "pw-lab" }],
     "readStatus",
-    "openEvents",
     ["reloadProject", "/srv/acme.marasi"],
+    "openEvents",
   ]);
   assert.equal(get(store).connection.kind, "remote");
 
@@ -206,7 +207,7 @@ test("the store switches to a remote and back, with the guard each time", async 
   await settle();
   assert.equal(fake.calls[0], "confirmSwitch");
   assert.equal(fake.calls.includes("connectLocal"), true);
-  assert.deepEqual(fake.calls.at(-1), ["reloadProject", "/p/scratchpad.marasi"]);
+  assert.deepEqual(fake.calls.slice(-2), [["reloadProject", "/p/scratchpad.marasi"], "openEvents"]);
 });
 
 test("declining the guard stays on the connection", async () => {
@@ -249,7 +250,7 @@ test("a refused password asks, and the right one connects", async () => {
   await reached(store, "connected");
   await settle();
   assert.equal(fake.passwords["remote-1"], "right");
-  assert.deepEqual(fake.calls.at(-1), ["loadProject", "/srv/acme.marasi"]);
+  assert.deepEqual(fake.calls.slice(-2), [["loadProject", "/srv/acme.marasi"], "openEvents"]);
 });
 
 test("a phone starts on its first saved remote, not the local instance", () => {

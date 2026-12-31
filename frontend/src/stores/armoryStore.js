@@ -38,8 +38,11 @@ function scheduleRunTrafficFlush() {
 projectData.register("armory", {
   signal: loadSignals.armory,
   clear: armoryStore.clear,
+  hydrate: (bootstrap) => armoryStore.hydrateActiveRuns(bootstrap.active_armory_runs),
   load: armoryStore.populate,
+  deferredLoad: armoryStore.loadDeferred,
   resync: armoryStore.resync,
+  defer: "demand",
 });
 
 service.on("armory.template.created", armoryStore.onTemplate);

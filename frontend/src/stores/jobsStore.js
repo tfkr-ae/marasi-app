@@ -19,7 +19,12 @@ export const jobsStore = createJobsStore(
   { onFinished: createJobReads({ ledger: ledgerStore, sitemap: sitemapStore }) },
 );
 
-projectData.register("jobs", { signal: loadSignals.traffic, clear: jobsStore.clear, load: jobsStore.refresh });
+projectData.register("jobs", {
+  signal: loadSignals.traffic,
+  clear: jobsStore.clear,
+  hydrate: (bootstrap) => jobsStore.hydrate(bootstrap.jobs),
+  load: jobsStore.refresh,
+});
 // A finished job shows at once, without waiting for the next poll.
 service.on("job.complete", jobsStore.onComplete);
 // A running job's progress shows as it goes, as Settings → Maintenance lists it.

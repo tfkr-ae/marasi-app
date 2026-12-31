@@ -20,6 +20,7 @@ projectData.register("serviceLog", {
   },
   load: serviceLogStore.populate,
   resync: serviceLogStore.resync,
+  defer: "background",
 });
 
 service.on("log.added", queueLog);

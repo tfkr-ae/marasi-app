@@ -54,6 +54,7 @@
 	import { focusedSide } from "../../lib/focusedSide.js";
 	import { paneWrap, prettify } from "../../stores";
 	import { activeCountsOf, armoryStore, drawerShareOf } from "../../stores/armoryStore";
+	import { projectData } from "../../stores/projectData.js";
 	import { isActiveRun } from "../../stores/armoryApi.js";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
 	import {
@@ -653,17 +654,20 @@
 	let rowMenu = { open: false, x: 0, y: 0, target: null, number: null };
 
 	function openRowMenu(row, index, event) {
+		projectData.ensureLoaded("launchpad").catch(() => {});
 		const target = runRowMenuTarget($runTraffic, row.ID);
 		rowMenu = { open: true, x: event.clientX, y: event.clientY, target, number: row.Number || index + 1 };
 	}
 
 	function openGroupMenu(group, event) {
-		const target = runGroupMenuTarget($runTraffic, group.value);
+		projectData.ensureLoaded("launchpad").catch(() => {});
+		const target = runRowMenuTarget($runTraffic, group.value);
 		rowMenu = { open: true, x: event.clientX, y: event.clientY, target, number: null };
 	}
 
 	function openDrawerMenu(event) {
 		if (!openRow) return;
+		projectData.ensureLoaded("launchpad").catch(() => {});
 		const anchor = event?.currentTarget ?? document.querySelector(".armory-drawer-actions");
 		const rect = anchor?.getBoundingClientRect?.() ?? { left: 48, bottom: 120 };
 		rowMenu = {
@@ -678,6 +682,7 @@
 	// The row menu for the drawer's editors (pairEditorMenu.js): the open pair.
 	function drawerEditorMenu() {
 		if (!openRow) return null;
+		projectData.ensureLoaded("launchpad").catch(() => {});
 		const target = pairTarget(openRow);
 		return {
 			items: armoryMenuFor(target, {
@@ -933,6 +938,7 @@
 
 	onMount(() => {
 		validationReady = true;
+		projectData.ensureLoaded("armory").catch((err) => console.error("Loading Armory failed:", err));
 		return () => {
 			stopDrawerDrag?.();
 			armoryDrawer.set({ open: false });

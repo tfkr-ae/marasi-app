@@ -2,7 +2,8 @@
 	// The CyberChef workspace: kept mounted inside the root layout's `{#key $pagesKey}`
 	// once first visited so warm route switches back to /cyberchef are instant
 	// without tearing down and rebooting the CyberChef iframe.
-	import { onDestroy } from "svelte";
+	import { onDestroy, onMount } from "svelte";
+	import { projectData } from "../../../stores/projectData.js";
 	import { get } from "svelte/store";
 	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { ChefHat, Copy, FilePlus, Paperclip, PanelRight, Pencil, Play, Replace, Trash2 } from "lucide-svelte";
@@ -30,6 +31,9 @@
 
 	const modalStore = getModalStore();
 	const toastStore = getToastStore();
+	onMount(() => {
+		projectData.ensureLoaded("tool-documents").catch((err) => console.error("Loading recipes failed:", err));
+	});
 
 	$: current = $recipes.items.find((r) => r.id === $recipes.openId) ?? $recipes.items[0];
 

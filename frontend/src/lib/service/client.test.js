@@ -468,6 +468,33 @@ test("a fresh stream whose first event is stream.connected resumes from its id w
   assert.deepEqual(resets, []);
 });
 
+test("openEvents({ lastEventId }) seeds a fresh stream with bootstrap's cursor and preserves it on resume", () => {
+  const { client, events } = setup();
+  client.use({ url: "http://127.0.0.1:52001", password: "pw" });
+  const resets = [];
+  client.openEvents({ resume: false, lastEventId: "run.42", onReset: (reason) => resets.push(reason) });
+  assert.equal(
+    events.sources[0].url,
+    `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}&last_event_id=run.42`,
+  );
+  events.sources[0].open();
+  assert.deepEqual(resets, []);
+
+  // Even if the stream drops before any new event arrives, resuming keeps run.42.
+  events.sources[0].drop();
+  client.openEvents({ resume: true, onReset: (reason) => resets.push(reason) });
+  assert.equal(
+    events.sources[1].url,
+    `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}&last_event_id=run.42`,
+  );
+  events.sources[1].open();
+  assert.deepEqual(resets, []);
+
+  // A subsequent fresh openEvents() without lastEventId forgets it.
+  client.openEvents({ resume: false });
+  assert.equal(events.sources[2].url, `http://127.0.0.1:52001/events?websocket_payload_prefix=${WEBSOCKET_PAYLOAD_PREFIX}`);
+});
+
 test("a service the network can't reach is an unreachable error naming its address", async () => {
   const client = createServiceClient({
     fetch: async () => {

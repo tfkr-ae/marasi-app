@@ -22,7 +22,9 @@
 	// or, `embedded`, docked as a card on Home: the service's own messages,
 	// newest first, joined live by log.added (serviceLogStore). The level
 	// filter, opening a line's pair and where it shows are in serviceLog.js.
+	import { onMount } from "svelte";
 	import { getDrawerStore, getToastStore } from "@skeletonlabs/skeleton";
+	import { projectData } from "../../stores/projectData.js";
 	import { goToRoute } from "../navigation.js";
 	import { ArrowUpRight, X } from "lucide-svelte";
 	import { extensionNames } from "../../stores/extensionNamesStore.js";
@@ -37,6 +39,12 @@
 
 	const drawerStore = getDrawerStore();
 	const toastStore = getToastStore();
+
+	onMount(() => {
+		if (!embedded) {
+			projectData.ensureLoaded("serviceLog").catch((err) => console.error("Loading Service log failed:", err));
+		}
+	});
 
 	let level = "all";
 	$: lines = filterByLevel($serviceLogStore.logs, level).toReversed();
