@@ -135,6 +135,7 @@
     "launchpad.toggle-sidebar": {"macos":["meta+\\"],"windows-linux":["ctrl+\\"]},
     "launchpad.toggle-group-by-status": {"macos":["meta+shift+g"],"windows-linux":["ctrl+shift+g"]},
     "launchpad.group-entries-none": {"macos":[],"windows-linux":[]},
+    "launchpad.group-entries-url": {"macos":[],"windows-linux":[]},
     "launchpad.group-entries-length": {"macos":[],"windows-linux":[]},
     "launchpad.toggle-compare": {"macos":["meta+shift+c"],"windows-linux":["ctrl+shift+c"]},
     "launchpad.toggle-compare-view": {"macos":["meta+shift+s"],"windows-linux":["ctrl+shift+s"]},

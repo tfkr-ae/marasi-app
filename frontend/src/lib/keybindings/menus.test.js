@@ -289,12 +289,14 @@ test("the Launchpad launches on ⌘Enter, renames on ⌘⇧R, reverts on ⌘⇧U
   assert.equal(dispatcher.resolve(cmdShift("O", "KeyO"), on("/launchpad")), "launchpad.open-messages");
   assert.equal(dispatcher.resolve(cmdShift("G", "KeyG"), on("/launchpad")), "launchpad.toggle-group-by-status");
   assert.deepEqual(dispatcher.bindingsFor("launchpad.group-entries-none"), []);
+  assert.deepEqual(dispatcher.bindingsFor("launchpad.group-entries-url"), []);
   assert.deepEqual(dispatcher.bindingsFor("launchpad.group-entries-length"), []);
   const menu = buildMenu({
     catalog: buildCatalog(),
     pageEntries: [
       { actionId: "launchpad.toggle-group-by-status" },
       { actionId: "launchpad.group-entries-none" },
+      { actionId: "launchpad.group-entries-url" },
       { actionId: "launchpad.group-entries-length" },
     ],
     bindingsFor: dispatcher.bindingsFor,
@@ -306,6 +308,7 @@ test("the Launchpad launches on ⌘Enter, renames on ⌘⇧R, reverts on ⌘⇧U
     [
       ["launchpad.toggle-group-by-status", "Group by Status", "meta+shift+g"],
       ["launchpad.group-entries-none", "Entry Order", null],
+      ["launchpad.group-entries-url", "Group by URL Context", null],
       ["launchpad.group-entries-length", "Group by Length", null],
     ],
   );

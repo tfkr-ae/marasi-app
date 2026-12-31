@@ -821,6 +821,11 @@
             handler: () => dockState.set({ groupEntries: "none" }),
         },
         {
+            actionId: "launchpad.group-entries-url",
+            icon: FolderTreeIcon,
+            handler: () => dockState.set({ groupEntries: "url" }),
+        },
+        {
             actionId: "launchpad.group-entries-length",
             icon: RulerIcon,
             handler: () => dockState.set({ groupEntries: "length" }),

@@ -126,3 +126,82 @@ test("expand all, collapse all and revealEntry handle length buckets and unanswe
     "lp2:length:pending": false,
   });
 });
+
+const urlLaunchpads = [{ ID: "lp1" }, { ID: "lp2" }, { ID: "lp3" }];
+const urlEntriesByLaunchpad = {
+  lp1: [
+    { ID: "a", Host: "api.test", Path: "/api/v1/users/42" },
+    { ID: "b", Host: "api.test", Path: "/api/v1/orders/7" },
+  ],
+  lp2: [
+    { ID: "c", Host: "a.test", Path: "/v1/items/1" },
+    { ID: "d", Host: "b.test", Path: "/login" },
+  ],
+  lp3: [{ ID: "e", Host: "only.test", Path: "/health" }],
+};
+
+test("expand all and collapse all cover every nested URL context folder (single-host, multi-host, and single-folder)", () => {
+  const opened = expandAll({
+    launchpads: urlLaunchpads,
+    entriesByLaunchpad: urlEntriesByLaunchpad,
+    groupEntries: "url",
+  });
+  assert.deepEqual(opened.expanded, { lp1: true, lp2: true, lp3: true });
+  assert.deepEqual(opened.openGroups, {
+    "lp1:url:/api/v1": true,
+    "lp1:url:/api/v1/orders/{int}": true,
+    "lp1:url:/api/v1/users/{int}": true,
+    "lp2:url:a.test": true,
+    "lp2:url:a.test/v1/items/{int}": true,
+    "lp2:url:b.test": true,
+    "lp2:url:b.test/login": true,
+    "lp3:url:/health": true,
+  });
+
+  const closed = collapseAll({
+    launchpads: urlLaunchpads,
+    entriesByLaunchpad: urlEntriesByLaunchpad,
+    groupEntries: "url",
+    openGroups: opened.openGroups,
+  });
+  assert.deepEqual(closed.expanded, { lp1: false, lp2: false, lp3: false });
+  assert.deepEqual(closed.openGroups, {
+    "lp1:url:/api/v1": false,
+    "lp1:url:/api/v1/orders/{int}": false,
+    "lp1:url:/api/v1/users/{int}": false,
+    "lp2:url:a.test": false,
+    "lp2:url:a.test/v1/items/{int}": false,
+    "lp2:url:b.test": false,
+    "lp2:url:b.test/login": false,
+    "lp3:url:/health": false,
+  });
+});
+
+test("revealing an entry in URL context opens its launchpad and every nested ancestor folder, leaving siblings closed", () => {
+  const collapsed = collapseAll({
+    launchpads: urlLaunchpads,
+    entriesByLaunchpad: urlEntriesByLaunchpad,
+    groupEntries: "url",
+  });
+
+  const singleHost = revealEntry(
+    { ...collapsed, entriesByLaunchpad: urlEntriesByLaunchpad, groupEntries: "url" },
+    "lp1",
+    "a",
+  );
+  assert.equal(singleHost.expanded.lp1, true);
+  assert.equal(singleHost.openGroups["lp1:url:/api/v1"], true);
+  assert.equal(singleHost.openGroups["lp1:url:/api/v1/users/{int}"], true);
+  assert.equal(singleHost.openGroups["lp1:url:/api/v1/orders/{int}"], false);
+
+  const multiHost = revealEntry(
+    { ...collapsed, entriesByLaunchpad: urlEntriesByLaunchpad, groupEntries: "url" },
+    "lp2",
+    "c",
+  );
+  assert.equal(multiHost.expanded.lp2, true);
+  assert.equal(multiHost.openGroups["lp2:url:a.test"], true);
+  assert.equal(multiHost.openGroups["lp2:url:a.test/v1/items/{int}"], true);
+  assert.equal(multiHost.openGroups["lp2:url:b.test"], false);
+  assert.equal(multiHost.openGroups["lp2:url:b.test/login"], false);
+});

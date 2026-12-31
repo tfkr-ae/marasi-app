@@ -143,7 +143,7 @@ test("the Launchpad groups its actions as Launch, Navigate, Compare, View and En
     ["launch", "Launch", "L", ["cancel-launch", "create", "delete-tab", "edit-request", "focus-target", "launch", "revert-draft", "toggle-advanced", "toggle-raw", "toggle-tls"]],
     ["navigate", "Navigate", "N", ["focus-search", "jump-to-latest", "next-entry", "next-tab", "previous-entry", "previous-tab"]],
     ["compare", "Compare", "C", ["swap-compare", "toggle-compare", "toggle-compare-view"]],
-    ["view", "View", "V", ["copy-browser-view-url", "group-entries-length", "group-entries-none", "open-messages", "toggle-group-by-status", "toggle-prettify", "toggle-render", "toggle-settings", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-notes"]],
+    ["view", "View", "V", ["copy-browser-view-url", "group-entries-length", "group-entries-none", "group-entries-url", "open-messages", "toggle-group-by-status", "toggle-prettify", "toggle-render", "toggle-settings", "toggle-sidebar", "toggle-word-wrap", "view-metadata", "view-notes"]],
   ]);
   assert.deepEqual(groupsOf(catalog, "launchpad.tree"), [
     ["entries", "Entries", "E", catalog.inContext("launchpad.tree").map((a) => a.id.slice("launchpad.tree.".length)).sort()],
