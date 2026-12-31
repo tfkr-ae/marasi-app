@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { entryRows, launchpadSummary, searchLaunchpads, statusKey } from "./treeRows.js";
+import { entryRows, groupLaunchpadsByHost, hostGroupId, launchpadHostsMeta, launchpadSummary, searchLaunchpads, statusKey } from "./treeRows.js";
 
 const launchpad = { ID: "lp", Name: "Login", Description: "" };
 const makeEntries = (n, status = () => 200) =>
@@ -206,4 +206,63 @@ test("statusKey files an entry answered without a status apart from the pending 
   assert.equal(statusKey({ StatusCode: -1, Metadata: { launch: { status: "completed" } } }), "no status");
   assert.equal(statusKey({ StatusCode: 0, RespondedAt: null }, { Status: "pending" }), "pending");
   assert.equal(statusKey({ StatusCode: -1 }, { Status: "cancelled" }), "cancelled");
+});
+
+test("groupLaunchpadsByHost groups by primary host alphabetically with No host last, preserving launchpad order", () => {
+  const results = [
+    { launchpad: { ID: "lp1", Name: "Empty", Hosts: [] }, entries: [], matchedEntries: null },
+    { launchpad: { ID: "lp2", Name: "Zeta 1", Hosts: ["zeta.test"] }, entries: [], matchedEntries: null },
+    { launchpad: { ID: "lp3", Name: "API 1", Hosts: ["API.Test", "auth.test", "cdn.test"] }, entries: [], matchedEntries: null },
+    { launchpad: { ID: "lp4", Name: "Zeta 2", Hosts: ["zeta.test", "other.test"] }, entries: [], matchedEntries: null },
+    { launchpad: { ID: "lp5", Name: "Local Port", Hosts: ["api.test:8443"] }, entries: [], matchedEntries: null },
+    { launchpad: { ID: "lp6", Name: "Literal No-Host", Hosts: ["no-host"] }, entries: [], matchedEntries: null },
+    { launchpad: { ID: "lp7", Name: "Legacy", Hosts: null }, entries: [], matchedEntries: null },
+  ];
+
+  const groups = groupLaunchpadsByHost(results);
+  assert.deepEqual(
+    groups.map((g) => [g.id, g.host, g.label, g.noHost, g.count, g.items.map((i) => i.launchpad.ID)]),
+    [
+      ["host:api.test", "api.test", "api.test", false, 1, ["lp3"]],
+      ["host:api.test:8443", "api.test:8443", "api.test:8443", false, 1, ["lp5"]],
+      ["host:no-host", "no-host", "no-host", false, 1, ["lp6"]],
+      ["host:zeta.test", "zeta.test", "zeta.test", false, 2, ["lp2", "lp4"]],
+      ["no-host", null, "No host", true, 2, ["lp1", "lp7"]],
+    ],
+  );
+
+  // Multi-host indicator metadata is exposed on items and via launchpadHostsMeta.
+  const apiItem = groups[0].items[0];
+  assert.deepEqual(apiItem.allHosts, ["api.test", "auth.test", "cdn.test"]);
+  assert.deepEqual(apiItem.extraHosts, ["auth.test", "cdn.test"]);
+  assert.deepEqual(launchpadHostsMeta(results[2].launchpad), {
+    primaryHost: "api.test",
+    extraHosts: ["auth.test", "cdn.test"],
+    allHosts: ["api.test", "auth.test", "cdn.test"],
+  });
+  assert.deepEqual(launchpadHostsMeta(results[0].launchpad), {
+    primaryHost: null,
+    extraHosts: [],
+    allHosts: [],
+  });
+  assert.equal(hostGroupId(results[0].launchpad), "no-host");
+  assert.equal(hostGroupId(results[5].launchpad), "host:no-host");
+});
+
+test("searching with host grouping keeps matching launchpads in their host groups and hides groups with zero matches", () => {
+  const filtered = searchLaunchpads({
+    search: "orders",
+    launchpads: [
+      { ID: "a", Name: "Login", Description: "", Hosts: ["auth.test"] },
+      { ID: "b", Name: "Orders", Description: "", Hosts: ["shop.test", "pay.test"] },
+      { ID: "c", Name: "Scratch", Description: "", Hosts: [] },
+    ],
+    entriesByLaunchpad: {},
+    entrySearch: { matches: null },
+  });
+  const groups = groupLaunchpadsByHost(filtered);
+  assert.deepEqual(
+    groups.map((g) => [g.host, g.items.map((i) => i.launchpad.ID)]),
+    [["shop.test", ["b"]]],
+  );
 });

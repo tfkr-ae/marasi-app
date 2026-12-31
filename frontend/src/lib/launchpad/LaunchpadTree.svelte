@@ -4,14 +4,14 @@
 	// Row building lives in treeRows.js; this component only renders.
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { afterUpdate, onDestroy, tick } from "svelte";
-	import { ArrowDown, Ban, ChevronDown, CircleAlert, Eye, EyeOff, LoaderCircle, ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen, Layers, Plus } from "lucide-svelte";
+	import { ArrowDown, Ban, ChevronDown, CircleAlert, Eye, EyeOff, Globe, LoaderCircle, ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen, Layers, Plus } from "lucide-svelte";
 	import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
-	import { advancedShown, connectionsOf, isDraftDirty, isEntrySelected, launchOf, newestEntryOf, pendingEntryIds, selectedEntryIds } from "../../stores/launchpadStore";
-	import { entryRows, launchpadSummary, searchLaunchpads, STEP, WINDOW } from "./treeRows.js";
-	import { groupMenuModel, isGroupingActive } from "./groupMenu.js";
+	import { advancedShown, connectionsOf, isDraftDirty, isEntrySelected, launchpadHostsSupported, launchOf, newestEntryOf, pendingEntryIds, selectedEntryIds } from "../../stores/launchpadStore";
+	import { entryRows, groupLaunchpadsByHost, hostGroupId, launchpadHostsMeta, launchpadSummary, searchLaunchpads, STEP, WINDOW } from "./treeRows.js";
+	import { effectiveLaunchpadGroup, groupMenuModel, isGroupingActive } from "./groupMenu.js";
 	import { dropTarget, moveRefusal } from "./entryMove.js";
 	import { jumpTarget } from "./jumpTarget.js";
-	import { autoExpand, collapseAll, expandAll, revealEntry } from "./treeExpansion.js";
+	import { autoExpand, collapseAll, expandAll, isHostGroupOpen, revealEntry } from "./treeExpansion.js";
 	import { COMPARE_SIDES, compareSideOf } from "./compare.js";
 	import { entryLabel, entryLengthText, entryMethodText, entryStatusText, entryTimeText, isRawEntry, launchEndText, primaryVariant, shortTime, statusClass } from "./format.js";
 	import DockHeader from "../dock/DockHeader.svelte";
@@ -40,6 +40,7 @@
 	let expanded = {};
 	let shownByList = {};
 	let openGroups = {};
+	let openHostGroups = {};
 	let creating = false;
 	let newName = "";
 	let newNameInput;
@@ -47,18 +48,22 @@
 	$: primary = primaryVariant($modeCurrent);
 	// The dock's auto-hide and grouping choices, persisted app-wide.
 	const dockState = layoutAreas.launchpad_dock;
+	$: state = $store;
 	$: autoHide = $dockState.autoHide;
 	$: groupLaunchpads = $dockState.groupLaunchpads;
 	$: groupEntries = $dockState.groupEntries;
+	$: hostsSupported = launchpadHostsSupported(state);
+	$: effectiveGroupLaunchpads = effectiveLaunchpadGroup(groupLaunchpads, hostsSupported);
+	$: hostGrouped = effectiveGroupLaunchpads === "host";
 	$: entriesGrouped = groupEntries !== "none";
-	$: groupingActive = isGroupingActive({ groupLaunchpads, groupEntries });
+	$: groupingActive = isGroupingActive({ groupLaunchpads: effectiveGroupLaunchpads, groupEntries });
 	$: groupMenu = groupMenuModel({
-		groupLaunchpads,
+		groupLaunchpads: effectiveGroupLaunchpads,
 		groupEntries,
+		hostsSupported,
 		onLaunchpadsChange: (value) => dockState.set({ groupLaunchpads: value }),
 		onEntriesChange: (value) => dockState.set({ groupEntries: value }),
 	});
-	$: state = $store;
 	// Memoize searchLaunchpads on only the fields it reads so typing in the
 	// draft editor does not re-filter all launchpads on every keystroke.
 	let lastSearchInputs = null;
@@ -77,6 +82,9 @@
 		}
 	}
 	$: searching = state.search.trim().length > 0;
+	$: displayGroups = hostGrouped
+		? groupLaunchpadsByHost(results)
+		: [{ id: null, host: null, label: "", noHost: false, items: results, count: results.length }];
 	$: selectedLaunchpadId = state.selectedLaunchpadId;
 	$: compare = state.compare;
 	$: entrySearch = state.entrySearch;
@@ -112,7 +120,8 @@
 		}
 		for (const { launchpad } of results) {
 			const id = launchpad.ID;
-			if (!(searching || expanded[id]) || state.entriesByLaunchpad[id] !== undefined || requested.has(id)) continue;
+			const hostVisible = !hostGrouped || isHostGroupOpen(openHostGroups, hostGroupId(launchpad), { searching });
+			if (!hostVisible || !(searching || expanded[id]) || state.entriesByLaunchpad[id] !== undefined || requested.has(id)) continue;
 			requested.add(id);
 			store.loadEntries(id);
 		}
@@ -124,11 +133,14 @@
 	function setAll(result) {
 		expanded = result.expanded;
 		openGroups = result.openGroups;
+		if (result.openHostGroups) openHostGroups = result.openHostGroups;
 	}
 	// An entry's live launch outcome, or its stored one; decides its status folder.
 	$: launchFor = (entry) => launchOf(state, entry.ID, entry);
-	const openAll = () => setAll(expandAll({ ...state, groupEntries, openGroups, launchFor }));
-	const closeAll = () => setAll(collapseAll({ ...state, groupEntries, openGroups, launchFor }));
+	const openAll = () =>
+		setAll(expandAll({ ...state, groupLaunchpads: effectiveGroupLaunchpads, groupEntries, openGroups, openHostGroups, launchFor }));
+	const closeAll = () =>
+		setAll(collapseAll({ ...state, groupLaunchpads: effectiveGroupLaunchpads, groupEntries, openGroups, openHostGroups, launchFor }));
 
 	export function startCreate() {
 		creating = true;
@@ -229,7 +241,7 @@
 	let suppressClick = false;
 	let scrollFrame = null;
 	let hoverTimer = null;
-	let hoverLaunchpad = null;
+	let hoverKey = null;
 
 	function pressEntry(event, launchpadId, entryId) {
 		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -251,6 +263,7 @@
 	function hitAt(x, y) {
 		const node = document.elementFromPoint(x, y)?.closest("[data-drop]");
 		if (!node || !scroller?.contains(node)) return null;
+		if (node.dataset.drop === "host-group") return { kind: "host-group", hostGroupId: node.dataset.dropHostGroup };
 		const launchpadId = node.dataset.dropLaunchpad;
 		if (node.dataset.drop === "launchpad") return { kind: "launchpad", launchpadId };
 		const rect = node.getBoundingClientRect();
@@ -260,7 +273,13 @@
 	// Re-reads the target under the pointer; also run while auto-scrolling.
 	function aim() {
 		const hit = hitAt(drag.x, drag.y);
-		hoverToExpand(hit?.kind === "launchpad" && !expanded[hit.launchpadId] && !searching ? hit.launchpadId : null);
+		if (hit?.kind === "host-group" && !searching && !isHostGroupOpen(openHostGroups, hit.hostGroupId)) {
+			hoverToExpand({ kind: "host-group", id: hit.hostGroupId });
+		} else if (hit?.kind === "launchpad" && !expanded[hit.launchpadId] && !searching) {
+			hoverToExpand({ kind: "launchpad", id: hit.launchpadId });
+		} else {
+			hoverToExpand(null);
+		}
 		const target = hit && dropTarget({ hit, pointerY: drag.y, order: entryIds(hit.launchpadId), moving: drag.ids });
 		const refused =
 			target &&
@@ -277,12 +296,20 @@
 		drag = { ...drag, target, refused };
 	}
 
-	// Hovering a collapsed launchpad's row opens it after a moment.
-	function hoverToExpand(launchpadId) {
-		if (launchpadId === hoverLaunchpad) return;
+	// Hovering a collapsed host group or launchpad row opens it after a moment.
+	function hoverToExpand(next) {
+		const key = next ? `${next.kind}:${next.id}` : null;
+		if (key === hoverKey) return;
 		clearTimeout(hoverTimer);
-		hoverLaunchpad = launchpadId;
-		if (launchpadId) hoverTimer = setTimeout(() => (expanded = { ...expanded, [launchpadId]: true }), HOVER_EXPAND_MS);
+		hoverKey = key;
+		if (!next) return;
+		hoverTimer = setTimeout(() => {
+			if (next.kind === "host-group") {
+				openHostGroups = { ...openHostGroups, [next.id]: true };
+			} else {
+				expanded = { ...expanded, [next.id]: true };
+			}
+		}, HOVER_EXPAND_MS);
 	}
 
 	function autoScroll() {
@@ -390,14 +417,29 @@
 		if (next?.list !== jump?.list || next?.label !== jump?.label) jump = next;
 	}
 	afterUpdate(() => {
-		const deps = [state.launchpads, state.entriesByLaunchpad, state.entrySearch, expanded, openGroups, shownByList, groupLaunchpads, groupEntries, searching];
+		const deps = [state.launchpads, state.entriesByLaunchpad, state.entrySearch, expanded, openGroups, openHostGroups, shownByList, effectiveGroupLaunchpads, groupEntries, searching];
 		if (lastJumpDeps && deps.every((v, i) => v === lastJumpDeps[i])) return;
 		lastJumpDeps = deps;
 		scheduleJump();
 	});
 	// Opens the rows holding an entry and scrolls it into view (⌘J).
 	export async function showEntry(launchpadId, entryId) {
-		setAll(revealEntry({ expanded, openGroups, entriesByLaunchpad: state.entriesByLaunchpad, groupEntries, launchFor }, launchpadId, entryId));
+		setAll(
+			revealEntry(
+				{
+					expanded,
+					openGroups,
+					openHostGroups,
+					launchpads: state.launchpads,
+					entriesByLaunchpad: state.entriesByLaunchpad,
+					groupLaunchpads: effectiveGroupLaunchpads,
+					groupEntries,
+					launchFor,
+				},
+				launchpadId,
+				entryId,
+			),
+		);
 		await tick();
 		scroller?.querySelector(`[data-entry="${CSS.escape(entryId)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 	}
@@ -484,91 +526,143 @@
 					{searching ? "No matching launchpads or entries" : "No launchpads yet"}
 				</p>
 			{/if}
-			{#each results as { launchpad, entries, matchedEntries, matchCount } (launchpad.ID)}
-				{@const isSelected = launchpad.ID === selectedLaunchpadId}
-				{@const open = searching || expanded[launchpad.ID]}
-				{@const unseen = state.unseenByLaunchpad[launchpad.ID] || 0}
-				{@const summary = launchpadSummary(launchpad)}
-				{@const newest = newestEntryOf(state, launchpad.ID)}
-				{@const newestLaunch = newest ? launchOf(state, newest.ID, newest) : null}
-				{@const pendingLaunch = launchingPads.has(launchpad.ID)}
-				{@const awaiting = pendingLaunch || newestLaunch?.Status === "pending"}
-				{@const selectedEntryId = state.selectedEntryByLaunchpad[launchpad.ID]}
-				{@const rows = open
-					? entryRows({ launchpad, entries, matchedEntries, groupEntries, shownByList, openGroups, selectedEntryId, launchFor })
-					: []}
-				{@const dropHere = dropLaunchpad === launchpad.ID}
-				<div data-launchpad={launchpad.ID}>
-					<div
-						data-tree-row={open ? undefined : ""}
-						data-drop="launchpad"
-						data-drop-launchpad={launchpad.ID}
-						class="lp-row flex items-center gap-1.5 border-l-2 pr-3 text-xs {open ? 'sticky top-0 z-10' : ''} {isSelected
-							? 'border-primary-500 bg-surface-200 dark:bg-surface-700'
-							: 'border-transparent bg-surface-50 hover:bg-surface-100 dark:bg-surface-900 dark:hover:bg-surface-800'} {dropHere
-							? drag.refused
-								? 'outline outline-2 -outline-offset-2 outline-error-500'
-								: 'lp-drop-row'
-							: menuLaunchpadId === launchpad.ID
-								? 'outline outline-2 -outline-offset-2 outline-primary-500'
-								: ''}"
-						on:contextmenu|preventDefault={(event) => rightClickLaunchpad(event, launchpad.ID)}
-					>
+			{#each displayGroups as hostGroup (hostGroup.id ?? "__flat__")}
+				{@const hostOpen = !hostGrouped || isHostGroupOpen(openHostGroups, hostGroup.id, { searching })}
+				<div class={hostGrouped ? "lp-host-group" : undefined} data-host-group={hostGrouped ? hostGroup.id : undefined}>
+					{#if hostGrouped}
 						<button
-							class="py-1 pl-1.5 opacity-60 hover:opacity-100"
-							aria-label={`${open ? "Collapse" : "Expand"} ${launchpad.Name}`}
-							aria-expanded={!!open}
-							on:click={() => (expanded = { ...expanded, [launchpad.ID]: !open })}
+							type="button"
+							data-tree-row
+							data-host-group-row={hostGroup.id}
+							data-host-open={hostOpen ? "true" : "false"}
+							data-drop="host-group"
+							data-drop-host-group={hostGroup.id}
+							aria-expanded={hostOpen}
+							class="lp-host-row flex w-full items-center gap-1.5 border-l-2 py-1 pl-1.5 pr-3 text-left text-xs {hostOpen
+								? 'border-tertiary-600 bg-tertiary-500/15 hover:bg-tertiary-500/20 dark:border-tertiary-400 dark:bg-tertiary-500/15 dark:hover:bg-tertiary-500/20'
+								: 'border-transparent bg-surface-50 hover:bg-surface-100 dark:bg-surface-900 dark:hover:bg-surface-800'}"
+							on:click={() => (openHostGroups = { ...openHostGroups, [hostGroup.id]: !hostOpen })}
 						>
-							{#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
-						</button>
-						<button
-							class="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
-							aria-current={isSelected ? "true" : undefined}
-							data-dock-pick
-							on:click={() => store.selectLaunchpad(launchpad.ID)}
-						>
-							{#if open}
-								<FolderOpen size={14} class="flex-none text-primary-500" />
-							{:else}
-								<Folder size={14} class="flex-none opacity-60" />
-							{/if}
-							<span class="truncate {isSelected ? 'font-bold' : ''}" title={launchpad.Description || launchpad.Name}
-								>{launchpad.Name}</span
-							>
-							{#if isDraftDirty(state, launchpad.ID)}
-								<span class="h-1.5 w-1.5 flex-none rounded-full bg-warning-500" title="Unsaved draft"></span>
-							{/if}
-							{#if pendingLaunch}
-								<span class="h-1.5 w-1.5 flex-none animate-pulse rounded-full bg-primary-500" title="Launching"></span>
-							{/if}
-						</button>
-						{#if unseen}
-							<span class="badge {primary} w-8 flex-none justify-center px-1 py-0 text-3xs tabular-nums" title="{unseen} new {unseen === 1 ? 'entry' : 'entries'}"
-								>+{unseen}</span
-							>
-						{/if}
-						<span class="w-5 flex-none text-right text-3xs tabular-nums opacity-50" title="Entries">{summary.count || ""}</span>
-						{#if summary.lastStatus}
-							<span
-								class="w-7 flex-none text-right font-mono text-3xs {statusClass(summary.lastStatus)}"
-								title="Last status">{summary.lastStatus}</span
-							>
-						{:else if summary.lastStatus === 0}
-							<!-- No response code: in flight, or how the newest launch ended. -->
-							<span class="flex w-7 flex-none justify-end text-3xs opacity-60" title="Last status">
-								{#if awaiting}
-									<LoaderCircle size={11} class="animate-spin" />
-								{:else if newestLaunch?.Status === "cancelled"}
-									<Ban size={11} />
-								{:else if newestLaunch?.Status === "failed"}
-									<CircleAlert size={11} class="text-error-500" />
-								{:else}
-									—
-								{/if}
+							<span class="flex-none {hostOpen ? 'text-tertiary-700 dark:text-tertiary-400' : 'opacity-60'}">
+								{#if hostOpen}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
 							</span>
-						{/if}
-					</div>
+							<Globe
+								size={13}
+								class="flex-none {hostGroup.noHost ? 'opacity-45' : hostOpen ? 'text-tertiary-700 dark:text-tertiary-400' : 'opacity-60'}"
+							/>
+							<span
+								class="min-w-0 flex-1 truncate font-mono {hostGroup.noHost
+									? 'italic opacity-60'
+									: hostOpen
+										? 'font-semibold text-tertiary-900 dark:text-tertiary-300'
+										: 'font-medium'}"
+								title={hostGroup.label}
+							>{hostGroup.label}</span>
+							<span
+								class="w-5 flex-none text-right text-3xs tabular-nums {hostOpen && !hostGroup.noHost ? 'text-tertiary-900/75 dark:text-tertiary-300/80' : 'opacity-50'}"
+								title="{hostGroup.count} {hostGroup.count === 1 ? 'launchpad' : 'launchpads'}"
+							>{hostGroup.count}</span>
+							<span class="w-7 flex-none"></span>
+						</button>
+					{/if}
+					{#if hostOpen}
+						<div class={hostGrouped ? "relative pl-2.5" : undefined}>
+							{#if hostGrouped}
+								<span class="pointer-events-none absolute bottom-0 left-[0.8rem] top-0 border-l border-tertiary-500/35"></span>
+							{/if}
+							{#each hostGroup.items as { launchpad, entries, matchedEntries, matchCount } (launchpad.ID)}
+								{@const isSelected = launchpad.ID === selectedLaunchpadId}
+								{@const open = searching || expanded[launchpad.ID]}
+								{@const unseen = state.unseenByLaunchpad[launchpad.ID] || 0}
+								{@const summary = launchpadSummary(launchpad)}
+								{@const hostsMeta = launchpadHostsMeta(launchpad)}
+								{@const newest = newestEntryOf(state, launchpad.ID)}
+								{@const newestLaunch = newest ? launchOf(state, newest.ID, newest) : null}
+								{@const pendingLaunch = launchingPads.has(launchpad.ID)}
+								{@const awaiting = pendingLaunch || newestLaunch?.Status === "pending"}
+								{@const selectedEntryId = state.selectedEntryByLaunchpad[launchpad.ID]}
+								{@const rows = open
+									? entryRows({ launchpad, entries, matchedEntries, groupEntries, shownByList, openGroups, selectedEntryId, launchFor })
+									: []}
+								{@const dropHere = dropLaunchpad === launchpad.ID}
+								<div data-launchpad={launchpad.ID}>
+									<div
+										data-tree-row={open ? undefined : ""}
+										data-drop="launchpad"
+										data-drop-launchpad={launchpad.ID}
+										class="lp-row flex items-center gap-1.5 border-l-2 pr-3 text-xs {open ? 'sticky top-0 z-10' : ''} {isSelected
+											? 'border-primary-500 bg-surface-200 dark:bg-surface-700'
+											: 'border-transparent bg-surface-50 hover:bg-surface-100 dark:bg-surface-900 dark:hover:bg-surface-800'} {dropHere
+											? drag.refused
+												? 'outline outline-2 -outline-offset-2 outline-error-500'
+												: 'lp-drop-row'
+											: menuLaunchpadId === launchpad.ID
+												? 'outline outline-2 -outline-offset-2 outline-primary-500'
+												: ''}"
+										on:contextmenu|preventDefault={(event) => rightClickLaunchpad(event, launchpad.ID)}
+									>
+										<button
+											class="py-1 pl-1.5 opacity-60 hover:opacity-100"
+											aria-label={`${open ? "Collapse" : "Expand"} ${launchpad.Name}`}
+											aria-expanded={!!open}
+											on:click={() => (expanded = { ...expanded, [launchpad.ID]: !open })}
+										>
+											{#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+										</button>
+										<button
+											class="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
+											aria-current={isSelected ? "true" : undefined}
+											data-dock-pick
+											on:click={() => store.selectLaunchpad(launchpad.ID)}
+										>
+											{#if open}
+												<FolderOpen size={14} class="flex-none text-primary-500" />
+											{:else}
+												<Folder size={14} class="flex-none opacity-60" />
+											{/if}
+											<span class="truncate {isSelected ? 'font-bold' : ''}" title={launchpad.Description || launchpad.Name}
+												>{launchpad.Name}</span
+											>
+											{#if isDraftDirty(state, launchpad.ID)}
+												<span class="h-1.5 w-1.5 flex-none rounded-full bg-warning-500" title="Unsaved draft"></span>
+											{/if}
+											{#if pendingLaunch}
+												<span class="h-1.5 w-1.5 flex-none animate-pulse rounded-full bg-primary-500" title="Launching"></span>
+											{/if}
+										</button>
+										{#if hostsMeta.extraHosts.length > 0}
+											<span
+												class="lp-multi-host flex-none border border-tertiary-600/40 bg-tertiary-500/15 px-1 py-0 font-mono text-3xs leading-tight tabular-nums text-tertiary-900 dark:border-tertiary-400/35 dark:text-tertiary-300"
+												title={`Hosts: ${hostsMeta.allHosts.join(", ")}`}
+												data-multi-host={hostsMeta.extraHosts.length}
+											>+{hostsMeta.extraHosts.length}</span>
+										{/if}
+										{#if unseen}
+											<span class="badge {primary} w-8 flex-none justify-center px-1 py-0 text-3xs tabular-nums" title="{unseen} new {unseen === 1 ? 'entry' : 'entries'}"
+												>+{unseen}</span
+											>
+										{/if}
+										<span class="w-5 flex-none text-right text-3xs tabular-nums opacity-50" title="Entries">{summary.count || ""}</span>
+										{#if summary.lastStatus}
+											<span
+												class="w-7 flex-none text-right font-mono text-3xs {statusClass(summary.lastStatus)}"
+												title="Last status">{summary.lastStatus}</span
+											>
+										{:else if summary.lastStatus === 0}
+											<!-- No response code: in flight, or how the newest launch ended. -->
+											<span class="flex w-7 flex-none justify-end text-3xs opacity-60" title="Last status">
+												{#if awaiting}
+													<LoaderCircle size={11} class="animate-spin" />
+												{:else if newestLaunch?.Status === "cancelled"}
+													<Ban size={11} />
+												{:else if newestLaunch?.Status === "failed"}
+													<CircleAlert size={11} class="text-error-500" />
+												{:else}
+													—
+												{/if}
+											</span>
+										{/if}
+									</div>
 
 					{#if open}
 						{#if matchedEntries}
@@ -746,10 +840,14 @@
 									{/if}
 								</svelte:element>
 							{/if}
+									{/each}
+								{/if}
+							</div>
 						{/each}
-					{/if}
-				</div>
-			{/each}
+					</div>
+				{/if}
+			</div>
+		{/each}
 		</div>
 		{#if jump}
 			<!-- Opaque backing: the light-mode ghost variant is translucent. -->

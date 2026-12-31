@@ -467,6 +467,55 @@ export function newestEntryOf(state, launchpadId) {
   return newestByCapture(state.entriesByLaunchpad[launchpadId]);
 }
 
+/**
+ * Whether the connected Marasi service reports launchpad host summaries.
+ * True when there are zero launchpads or every launchpad has a Hosts array;
+ * false once any launchpad lacks Hosts (older Marasi).
+ */
+export function launchpadHostsSupported(state) {
+  const launchpads = state?.launchpads ?? [];
+  return launchpads.length === 0 || launchpads.every((launchpad) => Array.isArray(launchpad.Hosts));
+}
+
+// Distinct lowercased non-empty hosts across `entries`, ordered by frequency
+// descending, tie-broken by newest capture ID descending, then alphabetically.
+function hostsOfEntries(entries) {
+  const stats = new Map();
+  for (const entry of entries || []) {
+    const host = typeof entry?.Host === "string" ? entry.Host.trim().toLowerCase() : "";
+    if (!host) continue;
+    const id = String(entry.ID ?? "");
+    const existing = stats.get(host);
+    if (!existing) {
+      stats.set(host, { host, count: 1, maxId: id });
+    } else {
+      existing.count += 1;
+      if (id > existing.maxId) existing.maxId = id;
+    }
+  }
+  return [...stats.values()]
+    .sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      if (b.maxId !== a.maxId) return a.maxId < b.maxId ? 1 : -1;
+      return a.host < b.host ? -1 : a.host > b.host ? 1 : 0;
+    })
+    .map((item) => item.host);
+}
+
+// Recomputes Hosts when a live request arrives: exact from loaded entries, or
+// updated in place for unloaded launchpads; untouched when the service lacks Hosts.
+function hostsOnArrival(launchpad, entries, request) {
+  if (launchpad.Hosts === null) return undefined;
+  if (entries) return hostsOfEntries([...entries, entryFromRequest(request)]);
+  if (!Array.isArray(launchpad.Hosts)) return undefined;
+  const host = typeof request?.Host === "string" ? request.Host.trim().toLowerCase() : "";
+  if (!host) return launchpad.Hosts;
+  if (launchpad.Hosts.length === 0 || (launchpad.EntryCount ?? 0) === launchpad.Hosts.length) {
+    return [host, ...launchpad.Hosts.filter((existing) => existing !== host)];
+  }
+  return launchpad.Hosts.includes(host) ? launchpad.Hosts : [...launchpad.Hosts, host];
+}
+
 // The summary of a freshly loaded entry list. Like Marasi's LastStatusCode,
 // it follows the newest entry by capture, and a status code of 0 or below
 // (awaiting, or -1 for a launch that ended without a response) is none.
@@ -476,6 +525,7 @@ function summaryOfEntries(entries) {
     EntryCount: entries.length,
     LastStatusCode: newest?.StatusCode > 0 ? newest.StatusCode : null,
     NewestEntryID: newest?.ID ?? null,
+    Hosts: hostsOfEntries(entries),
   };
 }
 
@@ -494,12 +544,14 @@ function arriveRequest(state, request) {
   const entries = state.entriesByLaunchpad[launchpadId];
   if (entries?.some((entry) => entry.ID === request.ID)) return state;
   if (state.detailsById[request.ID]) return state;
+  const nextHosts = hostsOnArrival(launchpad, entries, request);
   return {
     ...state,
     launchpads: updateSummary(state.launchpads, launchpadId, {
       EntryCount: (launchpad.EntryCount ?? entries?.length ?? 0) + 1,
       LastStatusCode: null,
       NewestEntryID: request.ID,
+      ...(nextHosts !== undefined ? { Hosts: nextHosts } : {}),
     }),
     detailsById: {
       ...state.detailsById,
@@ -970,11 +1022,16 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
     const version = projectStateVersion;
     const entries = await api.getEntries(launchpadId);
     if (version !== projectStateVersion) return [];
-    update((state) => ({
-      ...state,
-      launchpads: updateSummary(state.launchpads, launchpadId, summaryOfEntries(entries)),
-      entriesByLaunchpad: { ...state.entriesByLaunchpad, [launchpadId]: entries },
-    }));
+    update((state) => {
+      const launchpad = state.launchpads.find((item) => item.ID === launchpadId);
+      const summary = summaryOfEntries(entries);
+      if (launchpad?.Hosts === null) delete summary.Hosts;
+      return {
+        ...state,
+        launchpads: updateSummary(state.launchpads, launchpadId, summary),
+        entriesByLaunchpad: { ...state.entriesByLaunchpad, [launchpadId]: entries },
+      };
+    });
     return entries;
   }
 
@@ -1335,7 +1392,12 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
       launchpads: state.launchpads.map((launchpad) => {
         const fresh = byId.get(launchpad.ID);
         if (!fresh || state.entriesByLaunchpad[launchpad.ID]) return launchpad;
-        return { ...launchpad, EntryCount: fresh.EntryCount, LastStatusCode: fresh.LastStatusCode };
+        return {
+          ...launchpad,
+          EntryCount: fresh.EntryCount,
+          LastStatusCode: fresh.LastStatusCode,
+          ...(fresh.Hosts !== undefined ? { Hosts: fresh.Hosts } : {}),
+        };
       }),
     }));
   }
@@ -1349,7 +1411,14 @@ export function createLaunchpadStore(api, { advanced = writable(false) } = {}) {
             ...state,
             launchpads: [
               ...state.launchpads,
-              { ID, Name, Description, EntryCount: 0, LastStatusCode: null },
+              {
+                ID,
+                Name,
+                Description,
+                EntryCount: 0,
+                LastStatusCode: null,
+                Hosts: launchpadHostsSupported(state) ? [] : null,
+              },
             ],
             entriesByLaunchpad: { ...state.entriesByLaunchpad, [ID]: state.entriesByLaunchpad[ID] ?? [] },
           },

@@ -54,6 +54,69 @@ export function launchpadSummary(launchpad) {
   return { count, lastStatus: count ? (launchpad.LastStatusCode ?? 0) : null };
 }
 
+/** Label for the Host group holding launchpads with no primary host. */
+export const NO_HOST_LABEL = "No host";
+
+/** Distinct lowercased hosts for a launchpad, split into primary and extra hosts. */
+export function launchpadHostsMeta(launchpad) {
+  const allHosts = Array.isArray(launchpad?.Hosts)
+    ? [
+        ...new Set(
+          launchpad.Hosts.map((host) => (typeof host === "string" ? host.trim().toLowerCase() : "")).filter(Boolean),
+        ),
+      ]
+    : [];
+  return {
+    primaryHost: allHosts[0] ?? null,
+    extraHosts: allHosts.slice(1),
+    allHosts,
+  };
+}
+
+/** Stable Host group ID for a launchpad's primary host (or "no-host"). */
+export function hostGroupId(launchpad) {
+  const { primaryHost } = launchpadHostsMeta(launchpad);
+  return primaryHost ? `host:${primaryHost}` : "no-host";
+}
+
+const byHostGroup = (a, b) => {
+  if (a.noHost !== b.noHost) return a.noHost ? 1 : -1;
+  if (a.noHost) return 0;
+  return (
+    a.host.localeCompare(b.host, undefined, { sensitivity: "base" }) ||
+    (a.host < b.host ? -1 : a.host > b.host ? 1 : 0)
+  );
+};
+
+/**
+ * Groups filtered launchpad search results by primary host (`launchpad.Hosts[0]`),
+ * sorted alphabetically case-insensitively with `No host` last, preserving
+ * launchpad order within each group and exposing multi-host metadata on each item.
+ */
+export function groupLaunchpadsByHost(results) {
+  const groups = new Map();
+  for (const result of results || []) {
+    const meta = launchpadHostsMeta(result.launchpad);
+    const noHost = meta.primaryHost === null;
+    const id = noHost ? "no-host" : `host:${meta.primaryHost}`;
+    let group = groups.get(id);
+    if (!group) {
+      group = {
+        id,
+        host: meta.primaryHost,
+        label: noHost ? NO_HOST_LABEL : meta.primaryHost,
+        noHost,
+        items: [],
+        count: 0,
+      };
+      groups.set(id, group);
+    }
+    group.items.push({ ...result, ...meta });
+    group.count += 1;
+  }
+  return [...groups.values()].sort(byHostGroup);
+}
+
 // Folders for entries without a response code, after the code folders.
 const UNANSWERED = ["no status", "pending", "cancelled", "failed"];
 

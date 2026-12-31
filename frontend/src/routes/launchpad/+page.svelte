@@ -54,7 +54,7 @@
     import LaunchpadWorkspace from "../../lib/launchpad/LaunchpadWorkspace.svelte";
     import { compareClick, compareEscape } from "../../lib/launchpad/compare.js";
     import { entryMenuFor } from "../../lib/launchpad/entryMenu.js";
-    import { toggleStatusGrouping } from "../../lib/launchpad/groupMenu.js";
+    import { HOSTS_UNSUPPORTED_HINT, toggleHostGrouping, toggleStatusGrouping } from "../../lib/launchpad/groupMenu.js";
     import { layoutAreas } from "../../stores/workspaceLayoutStore.js";
     import { pairMenu } from "../../lib/pairEditorMenu.js";
     import { pairURL } from "../../lib/ledger/rowMenu.js";
@@ -77,6 +77,7 @@
     import { linkedText, requestCount, unchangedText } from "../../lib/ledger/counts.js";
     import {
         isDraftDirty,
+        launchpadHostsSupported,
         launchpadStore,
         pendingEntryIds,
         pendingLaunchOf,
@@ -809,6 +810,17 @@
             handler: () => workspace?.toggleEdit(),
         },
         { actionId: "launchpad.toggle-sidebar", icon: PanelLeftIcon, handler: () => dock?.toggle() },
+        {
+            actionId: "launchpad.toggle-group-by-host",
+            icon: GlobeIcon,
+            handler: () => {
+                if (!launchpadHostsSupported(get(launchpadStore))) {
+                    toastDone(toastStore, HOSTS_UNSUPPORTED_HINT);
+                    return;
+                }
+                dockState.set({ groupLaunchpads: toggleHostGrouping(get(dockState).groupLaunchpads) });
+            },
+        },
         {
             actionId: "launchpad.toggle-group-by-status",
             icon: FolderTreeIcon,
