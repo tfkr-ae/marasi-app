@@ -11,7 +11,8 @@ for (let i = 0; i < 16; i++) {
   DIGITS[i.toString(16).charCodeAt(0)] = i;
   DIGITS[i.toString(16).toUpperCase().charCodeAt(0)] = i;
 }
-const isSpace = (code) => code === 32 || (code >= 9 && code <= 13);
+/** Whether the character of this code separates bytes. */
+export const isSpace = (code) => code === 32 || (code >= 9 && code <= 13);
 const digitAt = (text, at) => DIGITS[text.charCodeAt(at)] ?? -1;
 
 // Reads `text` as { bytes }, or { problem } where it isn't whole hex.
@@ -56,7 +57,7 @@ export function tidyHex(text) {
 
 /**
  * The changes ({ from, to, insert }) that lay whole hex out as `layHex` does,
- * touching only the space between bytes.
+ * touching only the space between bytes; none while `text` isn't whole hex.
  */
 export function layoutChanges(text, perRow) {
   const changes = [];
@@ -68,6 +69,7 @@ export function layoutChanges(text, perRow) {
     const wanted = !count || at === text.length ? "" : count % perRow ? " " : "\n";
     if (text.slice(from, at) !== wanted) changes.push({ from, to: at, insert: wanted });
     if (at === text.length) break;
+    if (digitAt(text, at) < 0 || at + 1 >= text.length || digitAt(text, at + 1) < 0) return [];
     at += 2;
     count++;
   }
