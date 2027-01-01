@@ -8,7 +8,7 @@ They are in a CSS layer, so any rule of yours wins. Plain elements (`body`, head
 
 | Class | For |
 |---|---|
-| `m-page` | The whole page, usually on `body` or your root element. It fills the screen and holds an `m-toolbar`, `m-tabs` and `m-panes` under each other. Give what wraps it a height. |
+| `m-page` | The whole page, usually on `body` or your root element. It uses `height: 100%` and holds an `m-toolbar`, `m-tabs` and `m-panes` under each other. Mounting directly on `document.body` (as `starter/src/main.js` does) fills the viewport because `html` and `body` have `height: 100%`; if you mount inside a wrapper element (such as `<div id="app">`), give that wrapper `height: 100%`. |
 | `m-toolbar` | The bar at the top: an `h1`, then its controls. |
 | `m-grow` | Takes the room there is, so what follows sits at the end. |
 | `m-panes` | Panes side by side. On a narrow screen they go under each other. |

@@ -31,7 +31,9 @@ An interface is an entry in `manifest.json`:
 | `background` | `true` starts it with the project, and the approval says so. By default it starts when it is first visited. When you add it to a version that was already approved, nobody is asked again, and it starts by itself only once the researcher turns on its switch on the Rigging page. |
 | `rail` | The tile's `label` and `icon`. The rig's name and a puzzle piece by default. Keep the label to a word: at most 20 characters show, and the app adds the rig's name where there is room. |
 
-`icon` is the name of a [Lucide](https://lucide.dev/icons) icon. The app has those listed in [`icons.js`](../../../frontend/src/lib/extensions/interface/icons.js).
+Supported `rail.icon` names ([Lucide](https://lucide.dev/icons); unknown names fall back to `puzzle`):
+
+`activity`, `archive`, `bell`, `book`, `bookmark`, `bot`, `braces`, `bug`, `chart-bar`, `chart-line`, `clipboard`, `clock`, `cloud`, `code`, `cookie`, `cpu`, `crosshair`, `database`, `eye`, `file`, `file-text`, `filter`, `fingerprint`, `flask-conical`, `folder`, `gauge`, `git-branch`, `globe`, `hash`, `highlighter`, `image`, `key`, `layers`, `link`, `list`, `list-checks`, `lock`, `mail`, `map`, `message-square`, `microscope`, `network`, `notebook`, `pencil`, `play`, `plug`, `puzzle`, `radar`, `regex`, `replace`, `route`, `scan`, `search`, `server`, `shield`, `shield-alert`, `shield-check`, `sparkles`, `star`, `table`, `tag`, `target`, `terminal`, `timer`, `user`, `users`, `webhook`, `workflow`, `wrench`, `zap`.
 
 A mistake in the entry shows on the Rigging page. The rig's Lua runs all the same.
 
@@ -55,7 +57,7 @@ The interface and the Lua share the `permissions` of the manifest. Ask only for 
 
 A call without its permission is refused with the code `permission_denied`.
 
-Each device also approves the interface itself, by its HTML. So one that was approved from the CLI asks once more when it is first opened.
+Each device also approves the interface itself, by the SHA-256 of its HTML. So a rig approved from the CLI (`marasi rig approve`) or via MCP (`rig_install({ dir, replace: true, approve: true, project_token })`) still asks once on first open on a device. Both `marasi rig push --watch` and MCP `rig_install({ dir, replace: true, approve: true, project_token })` hot-reload the rig with the `development` mark, so later edits reload without re-prompting while permissions stay within the package's last approval.
 
 ## Working with the project
 
@@ -68,22 +70,31 @@ try {
 ```
 
 - **Names are Lua's.** Arguments and results are those of `marasi rig api`, with `null` for `nil` and a `Uint8Array` for bytes. Where Lua gives two values there is an array: `const [in_scope, rule_id] = await marasi.scope.check(url)`.
-- **Your own Lua** is one call away: `await marasi.call("hosts", { limit: 10 })` runs that route of `routes.lua`. In Lua, call library functions and object methods with `:` (such as `marasi.strings:has_prefix(s, prefix)` and `req:headers():get("Host")`). An error made with `marasi:error(code, message)` arrives with that `code`. An empty Lua table can arrive as `{}`, so use `Array.from(…)` where you expect a list.
-- **Events:** `marasi.on` hears your own, sent with `marasi:emit`. `traffic.on` and `documents.on` hear Marasi's. In `on_resync`, read again what you show, since events may have been missed. Each gives back a function that stops it.
+- **Your own Lua** is one call away: `await marasi.call("hosts", { limit: 10 })` runs that route of `routes.lua`. In Lua, call library functions and object methods with `:` (such as `marasi.strings:has_prefix(s, prefix)` and `req:headers():get("Host")`). An error made with `marasi:error(code, message)` arrives with that `code`. Empty Lua tables `{}` serialize as JSON `[]`; return `marasi.empty_object()` from Lua when a field must arrive as `{}`.
+- **Lua modules and untrusted input:** `require("mod")` loads `lib/mod.lua` (and `require("a.b")` loads `lib/a/b.lua`); write `require("mod")`, never `require("lib.mod")`. Wrap untrusted or user-supplied `marasi.regex:compile(...)` and `marasi.encoding.json:decode(...)` calls in `pcall` inside `hooks.lua` and `routes.lua` (`local ok, re = pcall(function() return marasi.regex:compile(pat) end)`) so bad user input never aborts a hook or route. (On older `marasi` builds before the static linter tracks `pcall`-bound regexes, `re:match(...)` may emit a benign `lua_string_method` warning during pack.)
+- **Events:** `marasi.on` hears your own live-only events, sent with `marasi:emit` (capped at 64 KiB encoded JSON per event — send IDs or compact summaries and read larger details via a route or `documents`). `traffic.on` and `documents.on` hear Marasi's. In `on_resync`, read again what you show, since events may have been missed. Each gives back a function that stops it.
 - **Copying, saving a file and links** work only straight after a click or key press.
 - **`ui.theme`** has dark or light, the text size, the highlight colours and whether the app has its phone layout. The names the researcher gave the highlights aren't in it.
 - **Errors** that nothing catches, `console.error`, `console.warn` and `marasi.log` show in the rig's Logs tab, marked Interface.
 
 ## What lasts
 
-An interface stays open, hidden, while the researcher is on another page. It starts afresh when they reload it, when a new version takes its place, when the project changes and when Marasi or the app restarts. So keep what matters:
+An interface stays open, hidden, while the researcher is on another page. It starts afresh when they reload it, when a new version takes its place, when the project changes and when Marasi or the app restarts. Pick the storage layer that fits the data:
+
+| Layer | Where it runs | Durability & limits | Use for |
+|---|---|---|---|
+| `marasi.store(name, initial, { persist: true })` | Interface only (not mirrored to `hooks.lua`) | Saved in the project as a `marasi.store` document; 300 ms debounced writes, last-write-wins, synced across clients. | UI preferences (active filter, selected tab, sort order). |
+| `marasi.documents` / `marasi:documents()` | Interface and `routes.lua` (Routes VM only; unavailable in `hooks.lua`) | Durable project records with revisions (`if_match`) and attachments. | Shared rig configuration, rules, and structured records. |
+| `marasi:state()` | `hooks.lua` and `routes.lua` (shared KV) | **Ephemeral** in-memory KV, capped at **1 MiB** serialized JSON and **1,024 keys**; wiped on reload, disable/enable, project switch, or restart. | Hot-path state and snapshots read by `hooks.lua`. |
 
 ```js
 const view = marasi.store("view", { query: "" }, { persist: true });
 await view.ready;
 ```
 
-The store works with Svelte's `$view`. With `persist` its value is kept in the project and is the same on every connected device; the last change wins. `view.error` is a store that says why it couldn't be read or saved, or null. For records, use `documents`.
+The store works with Svelte's `$view`. Await `view.ready` before mutating nested fields (`$view.query = …`), and watch `view.error` for read or save failures (`null` when healthy).
+
+When `hooks.lua` needs persisted config or rules, save the source of truth in `marasi:documents()` via `routes.lua` and sync a compact snapshot into `marasi:state()` on startup/load and after every config write.
 
 ## What is left out, and why
 

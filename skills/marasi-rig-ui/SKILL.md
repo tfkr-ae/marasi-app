@@ -30,10 +30,10 @@ For Lua authoring (`hooks.lua`, `routes.lua`, colon-call `marasi.*` APIs like `m
      }
    }
    ```
-   Keep `ui` under `assets/`, `sdk: 1`, and `rail.label` to a short word (at most 20 characters shown). `rail.icon` is a Lucide icon name supported by the app (unknown names fall back to `puzzle`).
+   Keep `ui` under `assets/`, `sdk: 1`, and `rail.label` to a short word (at most 20 characters shown). `rail.icon` is a Lucide icon name supported by the app (unknown names fall back to `puzzle`; see [`references/guide.md`](references/guide.md) for the full list).
 2. **Declare minimal permissions.** List only the `permissions` in `manifest.json` that Lua or the interface calls. The researcher reviews every permission on approval, and adding one requires re-approval.
 3. **Implement with `window.marasi` and `.m-*` classes.** Follow the sandbox, SDK, and theme rules below.
-4. **Verify and ship.** Run `npm run check && npm run build` and confirm `assets/web/index.html` is the sole built file with no external `<script src>`, `<link href>`, or `<img src>` references. Exercise the interface live via `npm run dev` + `marasi rig push --watch` (or **Workshop → Rigs**), inspect the rig's **Logs** tab for `Interface` errors, and pack with `marasi rig pack` (`.marasi-rig`).
+4. **Verify and ship.** Run `npm run check && npm run build` and confirm `assets/web/index.html` is the sole built file with no external `<script src>`, `<link href>`, or `<img src>` references. Exercise the interface live via `npm run dev` + `marasi rig push --watch`, MCP `rig_install({ dir, replace: true, approve: true, project_token })`, or **Workshop → Rigs**; inspect the rig's **Logs** tab for `Interface` errors, and pack with `marasi rig pack` (`.marasi-rig`).
 
 ## Sandbox and CSP
 
@@ -50,9 +50,14 @@ Rig interfaces render untrusted traffic and run inside a double-sandboxed web vi
 Marasi App injects `window.marasi` before your HTML runs — import nothing, and keep `marasi.d.ts` in your project for type checking.
 
 - **Lua-aligned shapes.** Method names, option fields, and responses match `marasi rig api`, using `null` for Lua `nil`, `Uint8Array` for raw bytes, and arrays for multi-return calls (`const [inScope, ruleId] = await marasi.scope.check(url)`).
-- **Calling `routes.lua`.** `await marasi.call("hosts", { limit: 10 })` runs a route handler. Empty Lua tables serialize as `{}` — normalize list fields with `Array.from(...)`.
+- **Calling `routes.lua`.** `await marasi.call("hosts", { limit: 10 })` runs a route handler. Empty Lua tables `{}` serialize as JSON `[]`; return `marasi.empty_object()` from Lua when a field must be `{}`.
+- **Lua modules and untrusted input.** `require("mod")` loads `lib/mod.lua` (write `require("mod")`, never `require("lib.mod")`). Wrap user-supplied `marasi.regex:compile(...)` and `marasi.encoding.json:decode(...)` calls in `pcall` inside `hooks.lua` and `routes.lua` so bad input never aborts a hook or route.
 - **Errors.** Refused calls reject with `Marasi.SDKError` carrying `.code` (`permission_denied`, `invalid_argument`, `not_found`, or custom codes from `marasi:error(code, message)`).
-- **State and events.** `marasi.store(name, initial, { persist: true })` returns a Svelte-compatible store (`$store`) synced to the project (last-write-wins; await `store.ready` before mutating fields and watch `store.error`). Use `marasi.documents` for structured records. Listen with `marasi.on`, `marasi.traffic.on`, and `marasi.documents.on`, and re-read displayed state in `marasi.on_resync` (each returns an unsubscribe function).
+- **State, persistence, and events.**
+  - `marasi.store(name, initial, { persist: true })` is for **UI preferences**: a Svelte-compatible store (`$store`) saved to the project with 300 ms debounced writes, last-write-wins, and not mirrored to `hooks.lua` (await `store.ready` before mutating nested fields and watch `store.error`).
+  - `marasi.documents` / `marasi:documents()` (Routes VM only) is for **durable shared config and records**.
+  - `marasi:state()` is an **ephemeral shared KV** between `hooks.lua` and `routes.lua` (capped at 1 MiB total serialized JSON / 1,024 keys; wiped on rig reload, disable/enable, project switch, or restart). Persist config in `marasi:documents()` from `routes.lua` and sync a compact snapshot into `marasi:state()` for `hooks.lua`.
+  - `marasi:emit(event, payload)` pushes live-only events to `marasi.on` (capped at 64 KiB encoded JSON per event). Also listen with `marasi.traffic.on` and `marasi.documents.on`, and re-read displayed state in `marasi.on_resync` (each returns an unsubscribe function).
 - **User activation.** `marasi.ui.copy`, `marasi.ui.save_file`, and external link clicks work only immediately after a user click or key press.
 - **Logging.** Uncaught errors, `console.error`, `console.warn`, and `marasi.log(msg, level)` appear in the rig's **Logs** tab marked `Interface`.
 
@@ -70,7 +75,7 @@ Lua and the interface share `manifest.json`'s `permissions`:
 | `scope:read` | `scope` (`rules`, `check`, `default_policy`, `enabled`) |
 | `waypoints:read` / `waypoints:write` | `waypoints` (`list`, `text`, `resolve`) / `add`, `update`, `remove`, `set_text` |
 
-Each device approves a Rig interface separately by the SHA-256 of its HTML, so CLI approval (`marasi rig approve`) still prompts on first open in Marasi App. `marasi rig push --watch` marks builds as development so reloads run without re-prompting while permissions stay within the package's last approval. `background: true` starts the interface hidden on project open once approved with background consent (toggled per device on **Rigging**). On iOS, Rig interfaces require enabling Settings → Rigging → Rig interfaces.
+Each device approves a Rig interface separately by the SHA-256 of its HTML, so CLI approval (`marasi rig approve`) or MCP `rig_install(..., approve: true)` still prompts on first open in Marasi App. Both `marasi rig push --watch` and MCP `rig_install({ dir, replace: true, approve: true, project_token })` mark builds as development so subsequent reloads run without re-prompting while permissions stay within the package's last approval. `background: true` starts the interface hidden on project open once approved with background consent (toggled per device on **Rigging**). On iOS, Rig interfaces require enabling Settings → Rigging → Rig interfaces.
 
 ## Styling and mobile
 

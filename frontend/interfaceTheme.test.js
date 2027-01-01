@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { themeCss } from "./interfaceTheme.js";
 import { tfkrTheme } from "./tfkr-theme.js";
+import { RAIL_ICON_NAMES } from "./src/lib/extensions/interface/iconNames.js";
 
 test("an interface's variables are the theme file's colours, the app's text sizes and its severities", () => {
 	const css = themeCss({ ...tfkrTheme.properties, "--color-primary-500": "1 2 3" });
@@ -54,4 +57,33 @@ test("the example extension shows every class of the styles", () => {
   const web = "./interface-checks/extensions/example/web/";
   const shown = new Set([...(read(`${web}page.html`) + read(`${web}parts/look.html`)).matchAll(/class="([^"]*)"/g)].flatMap(([, names]) => names.split(" ")));
   assert.deepEqual([...classes].filter((name) => !shown.has(name)), []);
+});
+
+test("the skill guide lists every supported rail.icon and keeps every relative link inside the skill", () => {
+  const skillRoot = fileURLToPath(new URL("../skills/marasi-rig-ui", import.meta.url));
+  const guide = readFileSync(path.join(skillRoot, "references/guide.md"), "utf8");
+  const iconBlock = /Supported `rail\.icon` names[^\n]*:\n\n([^\n]+)/.exec(guide);
+  assert.ok(iconBlock, "expected supported rail.icon list in references/guide.md");
+  const listedIcons = [...iconBlock[1].matchAll(/`([a-z0-9-]+)`/g)].map(([, name]) => name);
+  assert.equal(new Set(listedIcons).size, listedIcons.length, "duplicate icon names in references/guide.md");
+  assert.deepEqual([...listedIcons].sort(), [...RAIL_ICON_NAMES].sort());
+
+  const markdownFiles = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return markdownFiles(full);
+      return entry.name.endsWith(".md") ? [full] : [];
+    });
+
+  for (const file of markdownFiles(skillRoot)) {
+    const content = readFileSync(file, "utf8");
+    for (const [, rawTarget] of content.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
+      const target = rawTarget.trim().split("#")[0];
+      if (!target || /^(https?:|mailto:)/.test(target)) continue;
+      const resolved = path.resolve(path.dirname(file), target);
+      const rel = path.relative(skillRoot, resolved);
+      assert.ok(rel !== ".." && !rel.startsWith(`..${path.sep}`), `${path.relative(skillRoot, file)}: link "${rawTarget}" escapes skills/marasi-rig-ui/`);
+      assert.ok(existsSync(resolved), `${path.relative(skillRoot, file)}: link "${rawTarget}" does not exist`);
+    }
+  }
 });
