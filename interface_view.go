@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -105,13 +106,25 @@ func (a *App) InterfaceViews() string { return interfaceViewKind }
 // interface-view events.
 func (a *App) OpenInterfaceView(ctx context.Context, id, page string) error {
 	window := callingWindow(ctx)
+	var gone atomic.Bool
 	native, err := openNativeView(a.nativeWindow(window), id, page, func(text string) {
 		a.windows.send(window, "interface-view", map[string]string{"id": id, "text": text})
+	}, func() {
+		gone.Store(true)
+		a.interfaceViews.close(func(other string, _ openView) bool { return other == id })
+		a.windows.send(window, "interface-view", map[string]any{"id": id, "terminated": true})
 	})
 	if err != nil {
 		return err
 	}
+	if gone.Load() {
+		native.close()
+		return nil
+	}
 	a.interfaceViews.add(id, openView{window: window, native: native})
+	if gone.Load() {
+		a.interfaceViews.close(func(other string, _ openView) bool { return other == id })
+	}
 	return nil
 }
 

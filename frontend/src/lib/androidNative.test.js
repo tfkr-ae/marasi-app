@@ -65,3 +65,33 @@ test("the app's own requests go out as one message each", () => {
 test("without the listener there is no Android app", () => {
   assert.equal(connectAndroid(undefined), null);
 });
+
+test("an interface view forwards text, failure, and renderer termination once and stops sending after termination", () => {
+  const { port, sent, answer } = fakeListener();
+  const views = connectAndroid(port).views();
+  const heard = [];
+  const failed = [];
+  let terminated = 0;
+
+  const view = views.open({
+    id: "v1",
+    page: "<html></html>",
+    hear: (text) => heard.push(text),
+    fail: (why) => failed.push(why),
+    terminated: () => terminated++,
+  });
+
+  answer('{"view":"v1","text":"up"}');
+  answer('{"view":"v1","terminated":true}');
+  // Subsequent messages and calls after termination are ignored cleanly.
+  answer('{"view":"v1","text":"late"}');
+  answer('{"view":"v1","terminated":true}');
+  const sentBefore = sent.length;
+  view.say("hello");
+  view.close();
+
+  assert.deepEqual(heard, ["up"]);
+  assert.deepEqual(failed, []);
+  assert.equal(terminated, 1);
+  assert.equal(sent.length, sentBefore);
+});

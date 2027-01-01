@@ -8,7 +8,7 @@
 //   scanQr                  opens the QR scanner (connection/androidScan.js)
 //   setLightBars\n<bool>    dark status and navigation bar icons, or light
 //   view…\n<id>\n<more>     an extension interface's view (InterfaceViews.java),
-//                           answered {view: id, text | failed}
+//                           answered {view: id, text | failed | terminated}
 //
 // Wails' own Android transport needs the object addJavascriptInterface
 // exposes, which every frame would get too. lib/runtime.js hands Wails this
@@ -37,11 +37,20 @@ export function connectAndroid(port) {
 			port.postMessage(`${kind}\n${id}\n${rest}`);
 			pending.set(id, { resolve, reject });
 		});
-	function openView({ id, page, hear, fail }) {
-		const tell = (what, more = "") => port.postMessage(`view${what}\n${id}\n${more}`);
-		views.set(id, ({ text, failed }) => {
+	function openView({ id, page, hear, fail, terminated }) {
+		let closed = false;
+		const tell = (what, more = "") => {
+			if (!closed) port.postMessage(`view${what}\n${id}\n${more}`);
+		};
+		views.set(id, ({ text, failed, terminated: gone }) => {
+			if (closed) return;
 			if (text !== undefined) hear(text);
 			if (failed !== undefined) fail(failed);
+			if (gone) {
+				closed = true;
+				views.delete(id);
+				terminated?.();
+			}
 		});
 		tell("Open", page);
 		return {
@@ -50,7 +59,9 @@ export function connectAndroid(port) {
 			focus: () => tell("Focus", "true"),
 			blur: () => tell("Focus", "false"),
 			close() {
+				if (closed) return;
 				tell("Close");
+				closed = true;
 				views.delete(id);
 			},
 		};

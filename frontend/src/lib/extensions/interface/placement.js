@@ -212,6 +212,13 @@ export function followPlace(element, view, { onCover = () => {}, onUncover = () 
       look();
       changed();
     },
+    /** Re-measures and re-sends placement even if bounds match (e.g. after foreground resume). */
+    refresh() {
+      if (stopped) return;
+      sent = "";
+      look();
+      changed();
+    },
     stop() {
       stopped = true;
       cancelRaf(frame);

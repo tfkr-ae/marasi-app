@@ -4,8 +4,9 @@
 // (interface_view.go). A server build, whose page is in the researcher's own
 // browser, has none: there it is a frame of the page.
 //
-// `open({id, element, page, hear, fail})` opens one with the HTML `page`, whose
-// texts go to `hear`. `fail(why)` says that it can't be opened. It gives
+// `open({id, element, page, hear, fail, terminated})` opens one with the HTML
+// `page`, whose texts go to `hear`. `fail(why)` says that it can't be opened,
+// and `terminated()` says its native renderer process died. It gives
 // - `say(text)`: gives it a text,
 // - `place({x, y, width, height, shown, holes, page})`: where it lies, in the
 //   app's page's px, `page` px wide: over the page (`shown`), or behind it. A
@@ -29,25 +30,37 @@ const failed = (err) => console.error("An interface's view:", err);
 
 /** Go's. */
 function goViews() {
-  const hear = new Map();
-  on("interface-view", ({ id, text }) => hear.get(id)?.(text));
+  const listeners = new Map();
+  on("interface-view", ({ id, text, terminated }) => {
+    const entry = listeners.get(id);
+    if (!entry) return;
+    if (text !== undefined) entry.hear?.(text);
+    if (terminated) {
+      entry.markClosed();
+      listeners.delete(id);
+      entry.terminated?.();
+    }
+  });
   // Those of the window's page before this one.
   const ready = CloseInterfaceViews().catch(failed);
   return {
-    open({ id, page, hear: heard, fail }) {
-      hear.set(id, heard);
+    open({ id, page, hear: heard, fail, terminated }) {
+      let closed = false;
+      listeners.set(id, { hear: heard, terminated, markClosed: () => (closed = true) });
       const opened = ready.then(() => OpenInterfaceView(id, page));
       opened.catch((err) => fail(err.message));
       // One at a time: where it lies must end as it was said last.
       let last = opened;
       const inTurn = (call) => (last = last.then(call, call).catch(failed));
       return {
-        say: (text) => opened.then(() => TellInterfaceView(id, text)).catch(failed),
-        place: (place) => inTurn(() => PlaceInterfaceView(id, place)),
-        focus: () => inTurn(() => FocusInterfaceView(id, true)),
-        blur: () => inTurn(() => FocusInterfaceView(id, false)),
+        say: (text) => (closed ? Promise.resolve() : opened.then(() => (closed ? undefined : TellInterfaceView(id, text))).catch(failed)),
+        place: (place) => (closed ? Promise.resolve() : inTurn(() => (closed ? undefined : PlaceInterfaceView(id, place)))),
+        focus: () => (closed ? Promise.resolve() : inTurn(() => (closed ? undefined : FocusInterfaceView(id, true)))),
+        blur: () => (closed ? Promise.resolve() : inTurn(() => (closed ? undefined : FocusInterfaceView(id, false)))),
         close() {
-          hear.delete(id);
+          if (closed) return;
+          closed = true;
+          listeners.delete(id);
           inTurn(() => CloseInterfaceView(id));
         },
       };

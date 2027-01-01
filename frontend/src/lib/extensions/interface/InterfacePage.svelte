@@ -18,6 +18,7 @@
 	import { innerDocument, viewDocument } from "./documents.js";
 	import { hostInterface } from "./host.js";
 	import { pageColour } from "./placement.js";
+	import { createTerminationRecovery } from "./recovery.js";
 	import { followSlotRect } from "./rehost.js";
 
 	/** The interface, from extensionInterfaces. */
@@ -31,6 +32,8 @@
 
 	const app = interfaceApp();
 	const { approvals, starts } = app;
+	const recovery = createTerminationRecovery();
+	let docHidden = typeof document !== "undefined" && document.hidden;
 	let shown = active;
 	$: shown = active;
 	let page;
@@ -134,8 +137,25 @@
 	onDestroy(approvals.subscribe(() => (asking || watched !== null) && recheck().catch((err) => console.error("Checking an interface's approval failed:", err))));
 	onDestroy(() => opening++);
 
+	function syncVisibility() {
+		docHidden = typeof document !== "undefined" && document.hidden;
+		if (!docHidden && shown && recovery.onVisible()) open();
+	}
+	if (typeof document !== "undefined") {
+		document.addEventListener("visibilitychange", syncVisibility);
+		window.addEventListener("pageshow", syncVisibility);
+		onDestroy(() => {
+			document.removeEventListener("visibilitychange", syncVisibility);
+			window.removeEventListener("pageshow", syncVisibility);
+		});
+	}
+	$: if (shown && !docHidden && recovery.onVisible()) open();
+
 	/** Starts the interface again, afresh. */
-	export const reload = open;
+	export function reload() {
+		recovery.reset();
+		return open();
+	}
 
 	// Whether it has stopped answering. It can't take the app with it.
 	let stuck = false;
@@ -167,6 +187,7 @@
 				return openBridge(port, { extension: entry, app, isShown: () => shown, ...given, onClose: () => stop() });
 			},
 			onStop: stop,
+			onTerminated: handleTerminated,
 			onStuck: (now) => (stuck = now),
 			onTab: (back) => leaveBy(slot || element, back),
 		});
@@ -200,6 +221,22 @@
 		const next = all.at((all.indexOf(element) + (back ? -1 : 1)) % all.length);
 		if (next && next !== element) next.focus();
 	}
+	function handleTerminated() {
+		const action = recovery.onTerminated({ visible: shown && !docHidden });
+		if (action === "reload") {
+			open();
+		} else if (action === "defer") {
+			opening++;
+			running = false;
+			content = null;
+			asking = null;
+			waiting = false;
+			watched = null;
+			stuck = false;
+		} else {
+			stop("Interface stopped");
+		}
+	}
 	function stop(why) {
 		opening++;
 		content = null;
@@ -229,7 +266,7 @@
 	{#if stopped}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-stopped">
 			<p class="text-xs" role="status">{stopped}</p>
-			<button type="button" class="btn btn-sm {primaryVariant($modeCurrent)}" on:click={open}>Reload</button>
+			<button type="button" class="btn btn-sm {primaryVariant($modeCurrent)}" on:click={reload}>Reload</button>
 		</div>
 	{:else if asking?.declined}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-declined">
@@ -243,7 +280,7 @@
 		{#if stuck}
 			<div class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center" data-testid="interface-stuck">
 				<p class="text-xs" role="status">Interface not responding</p>
-				<button type="button" class="btn btn-sm {primaryVariant($modeCurrent)}" on:click={open}>Reload</button>
+				<button type="button" class="btn btn-sm {primaryVariant($modeCurrent)}" on:click={reload}>Reload</button>
 			</div>
 		{/if}
 		{#if content}

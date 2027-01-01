@@ -159,14 +159,16 @@ type linuxView struct {
 	page, pane, view, manager uintptr
 	key                       string
 	hear                      func(text string)
+	terminated                func()
 	texts                     viewTexts
 	// Where it lies in the overlay, and what is cut out of it.
 	at    gtkRectangle
 	holes []gskRect
 	// What is connected, by object.
-	signals map[uintptr][]uint64
-	closed  bool
-	over    bool
+	signals  map[uintptr][]uint64
+	closed   bool
+	disposed bool
+	over     bool
 }
 
 // linuxPanes is the open views by their pane, for GTK's calls. Used on the main
@@ -269,7 +271,7 @@ func partsWithout(width, height float32, holes []gskRect) []gskRect {
 
 // What GTK and WebKit call, once each: purego makes only so many. `data` is
 // the pane.
-var linuxSignals = sync.OnceValue(func() (calls struct{ position, message, next, decide, permission uintptr }) {
+var linuxSignals = sync.OnceValue(func() (calls struct{ position, message, next, decide, permission, terminated uintptr }) {
 	calls.position = purego.NewCallback(func(_, child uintptr, at *gtkRectangle, _ uintptr) uintptr {
 		v := linuxPanes[child]
 		if v == nil {
@@ -325,6 +327,23 @@ var linuxSignals = sync.OnceValue(func() (calls struct{ position, message, next,
 		webkit_permission_request_deny(request)
 		return 1
 	})
+	calls.terminated = purego.NewCallback(func(_ uintptr, _ int32, pane uintptr) uintptr {
+		v := linuxPanes[pane]
+		if v == nil || v.closed {
+			return 0
+		}
+		v.closed = true
+		// Detach the dead pane immediately so it never paints blank over the app,
+		// and defer teardown until after WebKitGTK's signal handler returns.
+		if gtk_widget_get_parent(v.pane) != 0 {
+			gtk_widget_unparent(v.pane)
+		}
+		application.InvokeAsync(func() { v.dispose(false) })
+		if v.terminated != nil {
+			go v.terminated()
+		}
+		return 0
+	})
 	return calls
 })
 
@@ -347,13 +366,13 @@ func goString(text uintptr) string {
 	return string(unsafe.Slice(start, length))
 }
 
-func openNativeView(window application.Window, key, page string, hear func(text string)) (nativeView, error) {
+func openNativeView(window application.Window, key, page string, hear func(text string), terminated func()) (nativeView, error) {
 	if window == nil || window.NativeWindow() == nil {
 		return nil, errors.New("the window has no page")
 	}
 	// The app's page then shows what is behind it, where it has no background.
 	window.SetBackgroundColour(seeThroughColour)
-	view := &linuxView{key: key, hear: hear, signals: map[uintptr][]uint64{}}
+	view := &linuxView{key: key, hear: hear, terminated: terminated, signals: map[uintptr][]uint64{}}
 	err := application.InvokeSyncWithError(func() error {
 		if err := loadLinuxViews(); err != nil {
 			return err
@@ -393,6 +412,7 @@ func (v *linuxView) open(window uintptr, page string) error {
 	webkit_user_content_manager_register_script_message_handler_with_reply(v.manager, "marasiNext", 0)
 	v.connect(v.view, "decide-policy", calls.decide)
 	v.connect(v.view, "permission-request", calls.permission)
+	v.connect(v.view, "web-process-terminated", calls.terminated)
 	gtk_widget_set_parent(v.view, v.pane)
 	// The first child is drawn first, so it is behind the page, and behind the
 	// others, one of which may show through that.
@@ -456,10 +476,11 @@ func (v *linuxView) place(p ViewPlace) {
 	v.onMain(func() {
 		overlay := gtk_widget_get_parent(v.pane)
 		var corner gskPoint
-		if p.Page <= 0 || overlay == 0 || !gtk_widget_compute_point(v.page, overlay, &gskPoint{}, &corner) {
+		appWidth := gtk_widget_get_width(v.page)
+		if p.Page <= 0 || appWidth <= 0 || overlay == 0 || !gtk_widget_compute_point(v.page, overlay, &gskPoint{}, &corner) {
 			return
 		}
-		scale := float64(gtk_widget_get_width(v.page)) / p.Page
+		scale := float64(appWidth) / p.Page
 		px := func(from float32, n float64) int32 { return int32(math.Round(float64(from) + n*scale)) }
 		if p.Width > 0 && p.Height > 0 {
 			left, top := px(corner.x, p.X), px(corner.y, p.Y)
@@ -506,22 +527,32 @@ func (v *linuxView) focus(on bool) {
 }
 
 func (v *linuxView) close() {
-	v.onMain(func() {
+	application.InvokeAsync(func() {
 		v.closed = true
-		v.texts.end()
-		for object, signals := range v.signals {
-			for _, signal := range signals {
-				g_signal_handler_disconnect(object, signal)
-			}
+		v.dispose(true)
+	})
+}
+
+func (v *linuxView) dispose(terminate bool) {
+	if v.disposed {
+		return
+	}
+	v.disposed = true
+	v.texts.end()
+	for object, signals := range v.signals {
+		for _, signal := range signals {
+			g_signal_handler_disconnect(object, signal)
 		}
+	}
+	if terminate {
 		// A stuck one wouldn't end by itself.
 		webkit_web_view_terminate_web_process(v.view)
-		gtk_widget_unparent(v.view)
-		if gtk_widget_get_parent(v.pane) != 0 {
-			gtk_widget_unparent(v.pane)
-		}
-		delete(linuxPanes, v.pane)
-		g_object_unref(v.pane)
-		g_object_unref(v.manager)
-	})
+	}
+	gtk_widget_unparent(v.view)
+	if gtk_widget_get_parent(v.pane) != 0 {
+		gtk_widget_unparent(v.pane)
+	}
+	delete(linuxPanes, v.pane)
+	g_object_unref(v.pane)
+	g_object_unref(v.manager)
 }

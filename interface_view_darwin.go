@@ -77,12 +77,13 @@ func isA(object objc.ID, name string) bool {
 // appleView is a WKWebView of an interface's and its delegate. Its fields are
 // used on the main thread only.
 type appleView struct {
-	app, view, delegate  objc.ID
-	key                  string
-	hear                 func(text string)
-	texts                viewTexts
-	holes                []cgRect
-	loaded, closed, over bool
+	app, view, delegate            objc.ID
+	key                            string
+	hear                           func(text string)
+	terminated                     func()
+	texts                          viewTexts
+	holes                          []cgRect
+	loaded, closed, disposed, over bool
 }
 
 // appleViews is the open views, by web view and by delegate, for WebKit's calls.
@@ -189,6 +190,21 @@ var appleClasses = sync.OnceValue(func() error {
 			const deny = 2
 			answerBlock(decide, deny)
 		}},
+		// When iOS (commonly after backgrounding) or macOS terminates the
+		// WebContent process, detach the dead blank view immediately and notify
+		// the page so it can recover.
+		{Cmd: objc.RegisterName("webViewWebContentProcessDidTerminate:"), Fn: func(self objc.ID, _ objc.SEL, _ objc.ID) {
+			v := appleViews[self]
+			if v == nil || v.closed {
+				return
+			}
+			v.closed = true
+			send(v.view, "removeFromSuperview")
+			application.InvokeAsync(v.dispose)
+			if v.terminated != nil {
+				go v.terminated()
+			}
+		}},
 	})
 	if err != nil {
 		return fmt.Errorf("making the interface's delegate: %w", err)
@@ -213,8 +229,8 @@ func answerBlock(block objc.ID, answer ...objc.ID) {
 	purego.SyscallN(function, args...)
 }
 
-func openNativeView(window application.Window, key, page string, hear func(text string)) (nativeView, error) {
-	v := &appleView{key: key, hear: hear}
+func openNativeView(window application.Window, key, page string, hear func(text string), terminated func()) (nativeView, error) {
+	v := &appleView{key: key, hear: hear, terminated: terminated}
 	err := application.InvokeSyncWithError(func() error {
 		if err := appleClasses(); err != nil {
 			return err
@@ -360,7 +376,11 @@ func (v *appleView) place(p ViewPlace) {
 		if parent == 0 || p.Page <= 0 {
 			return
 		}
-		scale := objc.Send[cgRect](v.app, objc.RegisterName("bounds")).Size.Width / p.Page
+		appWidth := objc.Send[cgRect](v.app, objc.RegisterName("bounds")).Size.Width
+		if appWidth <= 0 {
+			return
+		}
+		scale := appWidth / p.Page
 		rect := func(left, top, width, height float64) cgRect {
 			return cgRect{cgPoint{left * scale, top * scale}, cgSize{width * scale, height * scale}}
 		}
@@ -411,16 +431,26 @@ func (v *appleView) focus(on bool) {
 }
 
 func (v *appleView) close() {
-	v.onMain(func() {
+	application.InvokeAsync(func() {
 		v.closed = true
-		send(v.view, "setNavigationDelegate:", objc.ID(0))
-		send(v.view, "setUIDelegate:", objc.ID(0))
-		send(send(send(v.view, "configuration"), "userContentController"), "removeAllScriptMessageHandlers")
-		v.texts.end()
-		send(v.view, "removeFromSuperview")
-		delete(appleViews, v.view)
-		delete(appleViews, v.delegate)
-		send(v.view, "release")
-		send(v.delegate, "release")
+		v.dispose()
 	})
+}
+
+func (v *appleView) dispose() {
+	if v.disposed {
+		return
+	}
+	v.disposed = true
+	pool := send(class("NSAutoreleasePool"), "new")
+	defer send(pool, "drain")
+	send(v.view, "setNavigationDelegate:", objc.ID(0))
+	send(v.view, "setUIDelegate:", objc.ID(0))
+	send(send(send(v.view, "configuration"), "userContentController"), "removeAllScriptMessageHandlers")
+	v.texts.end()
+	send(v.view, "removeFromSuperview")
+	delete(appleViews, v.view)
+	delete(appleViews, v.delegate)
+	send(v.view, "release")
+	send(v.delegate, "release")
 }

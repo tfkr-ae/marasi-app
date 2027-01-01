@@ -94,14 +94,20 @@ func soon(t *testing.T, what string, check func() error) {
 	t.Fatalf("%s: %v", what, err)
 }
 
-func openCheckView(t *testing.T, page string) (nativeView, *heardTexts) {
+func openCheckView(t *testing.T, page string) (nativeView, *heardTexts, <-chan struct{}) {
 	t.Helper()
 	heard := &heardTexts{}
-	view, err := openNativeView(checkWindow, "key", page, heard.hear)
+	gone := make(chan struct{}, 1)
+	view, err := openNativeView(checkWindow, "key", page, heard.hear, func() {
+		select {
+		case gone <- struct{}{}:
+		default:
+		}
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return view, heard
+	return view, heard, gone
 }
 
 // sees is whether the window shows these colours, each "red", "green" or
@@ -140,7 +146,7 @@ func TestInterfaceViews(t *testing.T) {
 		}
 		return nil
 	})
-	view, heard := openCheckView(t, checkView)
+	view, heard, _ := openCheckView(t, checkView)
 	defer view.close()
 	width := checkPageWidth()
 	soon(t, "it runs", heard.has("up"))
@@ -158,7 +164,7 @@ func TestInterfaceViews(t *testing.T) {
 	view.place(at)
 	soon(t, "the page is over it, and see-through", sees("green", "blue"))
 
-	stuck, stuckHeard := openCheckView(t, strings.Replace(checkView, "#0b0", "#fff", 1))
+	stuck, stuckHeard, _ := openCheckView(t, strings.Replace(checkView, "#0b0", "#fff", 1))
 	soon(t, "a second one runs", stuckHeard.has("up"))
 	under := at
 	stuck.place(under)
@@ -179,4 +185,28 @@ func TestInterfaceViews(t *testing.T) {
 	view.say("still here")
 	soon(t, "the first goes on", heard.has("heard still here"))
 	soon(t, "the first still shows", sees("green", "green"))
+
+	// Killing a view's renderer process detaches it immediately (no blank white
+	// view left over the page) and fires the termination callback without
+	// affecting other views.
+	at.Shown = false
+	view.place(at)
+	soon(t, "the first goes behind the page", sees("green", "blue"))
+	dying, dyingHeard, dyingGone := openCheckView(t, strings.Replace(checkView, "#0b0", "#00e", 1))
+	defer dying.close()
+	soon(t, "a third one runs", dyingHeard.has("up"))
+	at.Shown = true
+	dying.place(at)
+	soon(t, "the third is over the page", sees("blue", "blue"))
+	terminateCheckView(t, dying)
+	select {
+	case <-dyingGone:
+	case <-time.After(15 * time.Second):
+		t.Fatal("renderer termination callback did not fire")
+	}
+	soon(t, "the dead view is gone and the page shows through again", sees("green", "blue"))
+	view.place(at)
+	soon(t, "the first shows over the page again", sees("green", "green"))
+	view.say("after crash")
+	soon(t, "the first still answers after another view's renderer dies", heard.has("heard after crash"))
 }

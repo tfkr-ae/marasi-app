@@ -103,11 +103,19 @@ type (
 		unknownMethods
 		getURI, getIsUserInitiated, getIsRedirected, getRequestHeaders, getCancel, putCancel uintptr
 	}
+	processFailedMethods struct {
+		unknownMethods
+		getProcessFailedKind uintptr
+	}
 )
 
 const (
 	permissionDeny    = 2
 	focusProgrammatic = 0
+
+	processFailedBrowserExited     = 0 // COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+	processFailedRenderExited      = 1 // COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
+	processFailedFrameRenderExited = 3 // COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED
 )
 
 func ptr[T any](p *T) uintptr { return uintptr(unsafe.Pointer(p)) }
@@ -128,12 +136,13 @@ type handlerMethods struct {
 
 // The handlers' interfaces, from WebView2.idl.
 var (
-	unknownID           = windows.GUID{Data4: [8]byte{0xC0, 0, 0, 0, 0, 0, 0, 0x46}}
-	controllerHandlerID = windows.GUID{Data1: 0x6C4819F3, Data2: 0xC9B7, Data3: 0x4260, Data4: [8]byte{0x81, 0x27, 0xC9, 0xF5, 0xBD, 0xE7, 0xF6, 0x8C}}
-	messageHandlerID    = windows.GUID{Data1: 0x57213F19, Data2: 0x00E6, Data3: 0x49FA, Data4: [8]byte{0x8E, 0x07, 0x89, 0x8E, 0xA0, 0x1E, 0xCB, 0xD2}}
-	permissionHandlerID = windows.GUID{Data1: 0x15E1C6A3, Data2: 0xC72A, Data3: 0x4DF3, Data4: [8]byte{0x91, 0xD7, 0xD0, 0x97, 0xFB, 0xEC, 0x6B, 0xFD}}
-	newWindowHandlerID  = windows.GUID{Data1: 0xD4C185FE, Data2: 0xC81C, Data3: 0x4989, Data4: [8]byte{0x97, 0xAF, 0x2D, 0x3F, 0xA7, 0xAB, 0x56, 0x51}}
-	navigationHandlerID = windows.GUID{Data1: 0x9ADBE429, Data2: 0xF36D, Data3: 0x432B, Data4: [8]byte{0x9D, 0xDC, 0xF8, 0x88, 0x1F, 0xBD, 0x76, 0xE3}}
+	unknownID              = windows.GUID{Data4: [8]byte{0xC0, 0, 0, 0, 0, 0, 0, 0x46}}
+	controllerHandlerID    = windows.GUID{Data1: 0x6C4819F3, Data2: 0xC9B7, Data3: 0x4260, Data4: [8]byte{0x81, 0x27, 0xC9, 0xF5, 0xBD, 0xE7, 0xF6, 0x8C}}
+	messageHandlerID       = windows.GUID{Data1: 0x57213F19, Data2: 0x00E6, Data3: 0x49FA, Data4: [8]byte{0x8E, 0x07, 0x89, 0x8E, 0xA0, 0x1E, 0xCB, 0xD2}}
+	permissionHandlerID    = windows.GUID{Data1: 0x15E1C6A3, Data2: 0xC72A, Data3: 0x4DF3, Data4: [8]byte{0x91, 0xD7, 0xD0, 0x97, 0xFB, 0xEC, 0x6B, 0xFD}}
+	newWindowHandlerID     = windows.GUID{Data1: 0xD4C185FE, Data2: 0xC81C, Data3: 0x4989, Data4: [8]byte{0x97, 0xAF, 0x2D, 0x3F, 0xA7, 0xAB, 0x56, 0x51}}
+	navigationHandlerID    = windows.GUID{Data1: 0x9ADBE429, Data2: 0xF36D, Data3: 0x432B, Data4: [8]byte{0x9D, 0xDC, 0xF8, 0x88, 0x1F, 0xBD, 0x76, 0xE3}}
+	processFailedHandlerID = windows.GUID{Data1: 0x79E0AEA4, Data2: 0x990B, Data3: 0x42D9, Data4: [8]byte{0xAA, 0x1D, 0x0F, 0xCC, 0x2E, 0x5B, 0xC7, 0xF1}}
 )
 
 // Windows lets an app make only so many callbacks, so all handlers share these.
@@ -216,6 +225,7 @@ var (
 	destroyWindow   = user32.NewProc("DestroyWindow")
 	setFocus        = user32.NewProc("SetFocus")
 	setWindowPos    = user32.NewProc("SetWindowPos")
+	showWindow      = user32.NewProc("ShowWindow")
 	setWindowRgn    = user32.NewProc("SetWindowRgn")
 	getWindow       = user32.NewProc("GetWindow")
 	getClientRect   = user32.NewProc("GetClientRect")
@@ -259,6 +269,7 @@ type windowsView struct {
 	controller     *com[controllerMethods]
 	webView        *com[webViewMethods]
 	hear           func(text string)
+	terminated     func()
 	loaded, closed bool
 	over           bool
 	opened         func(error)
@@ -269,14 +280,14 @@ type windowsView struct {
 // viewsKept holds the open views, for the same reason. Used on the main thread only.
 var viewsKept = map[*windowsView]bool{}
 
-func openNativeView(window application.Window, _, page string, hear func(text string)) (nativeView, error) {
+func openNativeView(window application.Window, _, page string, hear func(text string), terminated func()) (nativeView, error) {
 	if window == nil || window.NativeWindow() == nil {
 		return nil, errors.New("the window has no page")
 	}
 	// The app's page then shows what is behind it, where it has no background.
 	window.SetBackgroundColour(seeThroughColour)
 	done := make(chan error, 1)
-	view := &windowsView{app: window, parent: uintptr(window.NativeWindow()), hear: hear}
+	view := &windowsView{app: window, parent: uintptr(window.NativeWindow()), hear: hear, terminated: terminated}
 	view.opened = func(err error) {
 		view.opened = func(error) {}
 		if err != nil {
@@ -436,6 +447,9 @@ func (v *windowsView) start(page string) error {
 			}
 			v.loaded = true
 		}), ptr(&token)),
+		v.webView.call(view.addProcessFailed, handler(v, processFailedHandlerID, func(_ uintptr, event *com[processFailedMethods]) {
+			v.processFailed(event)
+		}), ptr(&token)),
 		v.webView.call(view.navigateToString, ptr(text)),
 	)
 }
@@ -460,6 +474,37 @@ func (v *windowsView) message(event *com[messageMethods]) {
 	windows.CoTaskMemFree(unsafe.Pointer(text))
 	// The page puts them in order.
 	go v.hear(said)
+}
+
+func (v *windowsView) processFailed(event *com[processFailedMethods]) {
+	if v.closed {
+		return
+	}
+	var kind uint32
+	if event.call(event.methods.getProcessFailedKind, ptr(&kind)) != nil {
+		return
+	}
+	switch kind {
+	case processFailedBrowserExited:
+		if interfaceBrowser.environment != nil {
+			interfaceBrowser.environment.call(interfaceBrowser.environment.methods.release)
+			interfaceBrowser.environment = nil
+		}
+	case processFailedRenderExited, processFailedFrameRenderExited:
+	default:
+		return
+	}
+	v.closed = true
+	// Hide the dead window right away so it never paints blank over the app,
+	// and defer COM teardown until after WebView2's ProcessFailed returns.
+	if v.window != 0 {
+		v.putAfter(windowBottom)
+		showWindow.Call(v.window, 0)
+	}
+	application.InvokeAsync(v.end)
+	if v.terminated != nil {
+		go v.terminated()
+	}
 }
 
 // onMain runs do on the main thread, unless the view is closed by then.
