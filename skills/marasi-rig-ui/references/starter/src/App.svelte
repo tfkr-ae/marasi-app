@@ -17,8 +17,7 @@
       // A later read may have answered first.
       if (mine !== reads) return;
       pairs = page.items;
-      // Lua's empty table isn't an array.
-      hosts = Array.from(counted.hosts);
+      hosts = counted.hosts;
       error = "";
       loaded = true;
     } catch (err) {

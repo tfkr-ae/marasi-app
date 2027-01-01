@@ -22,7 +22,7 @@ declare namespace Marasi {
   interface SDK {
     /** Resolves once the app answers. Calls made before that wait by themselves. */
     ready(): Promise<void>;
-    /** Calls a route of the rig's own routes.lua. An empty Lua table can come back as `{}` where you expect `[]`. */
+    /** Calls a route of the rig's own routes.lua. Empty Lua tables `{}` serialize as JSON `[]`; return `marasi.empty_object()` from Lua when a field must be `{}`. */
     call<Result = any>(route: string, input?: unknown): Promise<Result>;
     /** Runs `callback` with the payload of each of the rig's own events: what its Lua sent with `marasi:emit`. */
     on<Payload = any>(event: string, callback: (payload: Payload) => void): Unsubscribe;
