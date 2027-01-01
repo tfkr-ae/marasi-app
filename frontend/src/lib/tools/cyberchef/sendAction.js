@@ -2,9 +2,10 @@
 // sending, which queues the text for the CyberChef page and goes there.
 // The pure parts are in send.js.
 import { goToRoute } from "../../navigation.js";
-import { chefInbox, editorTracker, pairInput, textOfEditor } from "./send.js";
-import { recipes } from "../documents.js";
+import { chefInbox, createChefSender, editorTracker, pairInput, textOfEditor } from "./send.js";
+import { ensureToolDocumentsLoaded, recipes } from "../documents.js";
 import { findEditorView, getEditorView, loadEditorView } from "../../lazyEditorView.js";
+import { toastDocumentError } from "../documentResolution.js";
 
 import { toastDone } from "../../toasts.js";
 
@@ -20,28 +21,15 @@ export function trackEditors() {
   return () => document.removeEventListener("focusin", onFocusIn, true);
 }
 
-const REFUSED = {
-  query: "Not from the query editor",
-  none: "Focus an editor first",
-};
-
 /** Sends `result` (from textOfEditor) to CyberChef, or toasts why not. */
-function send(result, toastStore, target = null) {
-  if (result.refused) {
-    toastDone(toastStore, REFUSED[result.refused]);
-    return;
-  }
-  openRecipe(target);
-  chefInbox.update((list) => [...list, result.entry ?? result.text]);
-  goToRoute("/cyberchef");
-}
-
-// Opens recipe `target` for a send: a recipe id, "new" for a new recipe,
-// or null to keep the open one.
-function openRecipe(target) {
-  if (target === "new") recipes.create();
-  else if (target != null) recipes.open(target);
-}
+const send = createChefSender({
+  recipes,
+  inbox: chefInbox,
+  ensureReady: ensureToolDocumentsLoaded,
+  goToRoute,
+  toastDone,
+  toastError: toastDocumentError,
+});
 
 /**
  * Sends `text` as it is, as a menu that already has the text does, into

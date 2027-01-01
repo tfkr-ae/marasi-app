@@ -283,6 +283,7 @@
         const selected = selectedEntry();
         if (!launchpadId || !selected || state.compare?.launchpadId === launchpadId) return null;
         const ids = [selected.entry.ID];
+        projectData.ensureLoaded("tool-documents").catch(() => {});
         return {
             items: entryMenuFor(entryMenuInput(state, launchpadId, ids)),
             run: (action) => runEntryAction(action, { sourceId: launchpadId, ids }),
@@ -298,6 +299,7 @@
     function openEntryMenu(x, y) {
         if (!selectedEntryIds(get(launchpadStore)).length) return;
         launchpadMenuRequests.start();
+        projectData.ensureLoaded("tool-documents").catch(() => {});
         entryMenu = { open: true, x, y };
     }
 
