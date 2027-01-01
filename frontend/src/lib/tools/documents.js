@@ -33,10 +33,21 @@ export const setCanvasSize = (size) => {
   canvasSize = size;
 };
 
+/**
+ * Ensures the current project's tool documents metadata has finished loading.
+ * Resolves to `false` if the project cleared or switched while loading.
+ */
+export async function ensureToolDocumentsLoaded() {
+  const project = projectData.bind();
+  await projectData.ensureLoaded("tool-documents");
+  return project.live();
+}
+
 export const drawingCards = createDrawingCards(drawings, {
   viewport: () =>
     canvasSize ??
     (typeof window === "undefined" ? FALLBACK_VIEWPORT : { width: window.innerWidth, height: window.innerHeight }),
+  ensureReady: ensureToolDocumentsLoaded,
 });
 
 projectData.register("tool-documents", {

@@ -80,6 +80,12 @@ export function createProjectData() {
       });
     },
 
+    /** Captures the current project load generation so async callers can drop stale continuations. */
+    bind() {
+      const gen = generation;
+      return { live: () => gen === generation };
+    },
+
     /** Whether store `name` has finished its full load for the current project. */
     isLoaded(name) {
       return Boolean(entries.get(name)?.loaded);

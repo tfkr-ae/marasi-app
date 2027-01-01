@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { get } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { timed } from "../testTime.js";
+import { createProjectData } from "../../stores/projectData.js";
 import { createToolDocumentsApi } from "../../stores/toolDocumentsApi.js";
 import { createToolDocuments, drawingKind, planDeleteDocument, recipeKind } from "./toolDocuments.js";
-import { createDrawingCards } from "./drawingCards.js";
+import { addPairCard, createDrawingCards } from "./drawingCards.js";
+import { createChefSender } from "./cyberchef/send.js";
 import {
   createFakeDocumentStore,
   DRAWING_SERVICE_KIND,
@@ -575,4 +577,194 @@ test("failed lazy load sets loadError without unhandled rejection on open(), and
   assert.equal(loaded.loaded, true);
   assert.equal(loaded.loadError, null);
   assert.deepEqual(loaded.scene.elements.map((e) => e.id), ["e1"]);
+});
+
+test("cold-start Add to Drawing awaits initial metadata load, persists before toasting, and survives Excalidraw mount and restart", async () => {
+  const { marasi, documents, drawings } = setupPersisted();
+  const saved = marasi.seed({
+    kind: DRAWING_SERVICE_KIND,
+    name: "Drawing 1",
+    body: {
+      scene: {
+        elements: [{ id: "existing-card", type: "embeddable", link: "marasi://pair/p-old", isDeleted: false }],
+        appState: {},
+      },
+      files: {},
+      attached: {},
+    },
+    created_at: "2026-12-30T09:00:00.000Z",
+    updated_at: "2026-12-30T09:00:00.000Z",
+  });
+
+  const data = createProjectData();
+  data.register("tool-documents", {
+    clear: documents.clear,
+    load: documents.load,
+    resync: documents.resync,
+    defer: "demand",
+  });
+  // Cold start after bootstrap: tool-documents has cleared to an unloaded blank placeholder.
+  await data.load(() => {}, () => true, { bootstrap: {} });
+  assert.equal(data.isLoaded("tool-documents"), false);
+  assert.equal(drawings.current().persisted, false);
+
+  const ensureReady = async () => {
+    const project = data.bind();
+    await data.ensureLoaded("tool-documents");
+    return project.live();
+  };
+  const cards = createDrawingCards(drawings, {
+    viewport: () => ({ width: 1000, height: 600 }),
+    ensureReady,
+  });
+
+  const toasts = [];
+  const routes = [];
+  const deps = {
+    drawingCards: cards,
+    drawings,
+    goToRoute: (path) => routes.push(path),
+    toastDone: (_store, message) => toasts.push({ kind: "done", message }),
+    toastJump: (_store, message, action, onAction) => toasts.push({ kind: "jump", message, action, onAction }),
+    toastDocumentError: (_store, label, err) => toasts.push({ kind: "error", label, err }),
+  };
+
+  // Trigger Add to Drawing while saved drawings are still unloaded.
+  const result = await addPairCard(deps, {}, { ID: "p-new", Number: 7, Method: "GET", Path: "/ledger-proof" });
+  assert.ok(result, "card added");
+  assert.equal(result.drawing.id, saved.id, "added to the saved drawing, not the unloaded placeholder");
+  assert.equal(marasi.docs.get(saved.id).body.scene.elements.length, 2, "persisted before toast");
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].kind, "jump");
+  assert.equal(toasts[0].message, "Added #7 to Drawing 1");
+
+  // Clicking Open and mounting Excalidraw (which calls ensureLoaded) must keep both cards.
+  toasts[0].onAction();
+  await data.ensureLoaded("tool-documents");
+  assert.deepEqual(routes, ["/excalidraw"]);
+  assert.deepEqual(
+    drawings.current().scene.elements.map((e) => e.link),
+    ["marasi://pair/p-old", "marasi://pair/p-new"],
+  );
+
+  // Restart simulation: clear + reload still has both cards persisted.
+  await data.load(() => {}, () => true, { bootstrap: {} });
+  await data.ensureLoaded("tool-documents");
+  const afterRestart = await drawings.ensureLoaded(drawings.current().id);
+  assert.deepEqual(
+    afterRestart.scene.elements.map((e) => e.link),
+    ["marasi://pair/p-old", "marasi://pair/p-new"],
+  );
+
+  // Failure gating: when persistence fails, no success toast is shown.
+  toasts.length = 0;
+  marasi.beforeRequest = ({ method }) => {
+    if (method === "PUT") throw new Error("disk full");
+  };
+  const failed = await addPairCard(deps, {}, { ID: "p-fail", Number: 8, Method: "GET", Path: "/fail" });
+  marasi.beforeRequest = null;
+  assert.equal(failed, null);
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].kind, "error");
+  assert.equal(toasts[0].label, "Add to Drawing failed");
+
+  // Project switch mid-cold-load cancels without mutating the new project or toasting.
+  toasts.length = 0;
+  await data.load(() => {}, () => true, { bootstrap: {} });
+  const pendingAdd = addPairCard(deps, {}, { ID: "p-stale", Number: 9, Method: "GET", Path: "/stale" });
+  data.clear();
+  const staleResult = await pendingAdd;
+  assert.equal(staleResult, null);
+  assert.deepEqual(toasts, []);
+});
+
+test("cold-start Send to CyberChef awaits initial metadata load and creates a new recipe instead of appending to Recipe 1", async () => {
+  const { marasi, documents, recipes } = setupPersisted();
+  const saved = marasi.seed({
+    kind: RECIPE_SERVICE_KIND,
+    name: "Recipe 1",
+    body: {
+      operations: [],
+      inputs: ["existing-1", "existing-2"],
+      sources: [null, null],
+      attached: {},
+    },
+    created_at: "2026-12-30T09:00:00.000Z",
+    updated_at: "2026-12-30T09:00:00.000Z",
+  });
+
+  const data = createProjectData();
+  data.register("tool-documents", {
+    clear: documents.clear,
+    load: documents.load,
+    resync: documents.resync,
+    defer: "demand",
+  });
+  // Cold start after bootstrap: tool-documents is deferred and unloaded.
+  await data.load(() => {}, () => true, { bootstrap: {} });
+  assert.equal(data.isLoaded("tool-documents"), false);
+
+  const inbox = writable([]);
+  const routes = [];
+  const toasts = [];
+  const send = createChefSender({
+    recipes,
+    inbox,
+    ensureReady: async () => {
+      const project = data.bind();
+      await data.ensureLoaded("tool-documents");
+      return project.live();
+    },
+    goToRoute: (path) => routes.push(path),
+    toastDone: (_store, message) => toasts.push({ kind: "done", message }),
+    toastError: (_store, label, err) => toasts.push({ kind: "error", label, err }),
+  });
+
+  // Cold editor-menu send (target: "new") before saved recipes have loaded.
+  const coldOk = await send({ text: "COLD-MENU-MARKER" }, {}, "new");
+  assert.equal(coldOk, true);
+  assert.deepEqual(routes, ["/cyberchef"]);
+  assert.deepEqual(get(inbox), ["COLD-MENU-MARKER"]);
+
+  // CyberChefView mounts and calls ensureLoaded("tool-documents") — must keep Recipe 2 open.
+  await data.ensureLoaded("tool-documents");
+  const afterCold = get(recipes);
+  assert.deepEqual(
+    afterCold.items.map((r) => r.name),
+    ["Recipe 1", "Recipe 2"],
+    "preserves saved Recipe 1 and creates a new Recipe 2",
+  );
+  assert.equal(afterCold.items[0].id, saved.id);
+  assert.equal(afterCold.openId, afterCold.items[1].id, "new Recipe 2 is open, not Recipe 1");
+  assert.equal(afterCold.items[1].persisted, false);
+
+  // Warm control matches cold behavior: creates Recipe 3.
+  inbox.set([]);
+  const warmOk = await send({ text: "WARM-MENU-MARKER" }, {}, "new");
+  assert.equal(warmOk, true);
+  assert.deepEqual(
+    get(recipes).items.map((r) => r.name),
+    ["Recipe 1", "Recipe 2", "Recipe 3"],
+  );
+  assert.equal(get(recipes).openId, get(recipes).items[2].id);
+
+  // Cold send with target: null loads saved Recipe 1 instead of staying on the unloaded placeholder.
+  await data.load(() => {}, () => true, { bootstrap: {} });
+  inbox.set([]);
+  routes.length = 0;
+  const openOk = await send({ text: "COLD-OPEN-MARKER" }, {}, null);
+  assert.equal(openOk, true);
+  assert.equal(get(recipes).openId, saved.id);
+  assert.deepEqual(get(inbox), ["COLD-OPEN-MARKER"]);
+
+  // Project switch mid-cold-load cancels cleanly without mutating recipes or navigating.
+  await data.load(() => {}, () => true, { bootstrap: {} });
+  inbox.set([]);
+  routes.length = 0;
+  const pendingSend = send({ text: "STALE-MARKER" }, {}, "new");
+  data.clear();
+  assert.equal(await pendingSend, false);
+  assert.deepEqual(get(inbox), []);
+  assert.deepEqual(routes, []);
+  assert.deepEqual(get(recipes).items.map((r) => r.name), ["Recipe 1"]);
 });

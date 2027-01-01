@@ -25,6 +25,7 @@
 	} from "./editorMenu.js";
 	import { pairMenuAt, withPairItems } from "../pairEditorMenu.js";
 	import { recipes } from "./documents.js";
+	import { projectData } from "../../stores/projectData.js";
 	import { sendTextToChef } from "./cyberchef/sendAction.js";
 	import { chefShown } from "../platform.js";
 	import { hiddenHeadersStore } from "../../stores/hiddenHeadersStore.js";
@@ -104,6 +105,7 @@
 		pair = pairMenu;
 		clicked = found ?? hdr ?? { editor, view: findEditorView(editor) };
 		host = clicked.editor.closest(OVERLAY);
+		projectData.ensureLoaded("tool-documents").catch(() => {});
 		menu = { open: true, x: event.clientX, y: event.clientY };
 		return true;
 	}

@@ -48,6 +48,47 @@ export function textOfEditor(el, findView) {
 // { pairId, part, bodyOnly }.
 export const chefInbox = writable([]);
 
+const REFUSED_SEND = {
+  query: "Not from the query editor",
+  none: "Focus an editor first",
+};
+
+/**
+ * Builds the Send to CyberChef runner over `recipes`, `inbox`, optional
+ * `ensureReady()`, `goToRoute`, and the toast helpers. Awaits `ensureReady()`
+ * before creating or opening a target recipe so a cold-start send never
+ * mutates an unloaded placeholder that the initial metadata load later wipes.
+ */
+export function createChefSender({
+  recipes,
+  inbox = chefInbox,
+  ensureReady = null,
+  goToRoute,
+  toastDone,
+  toastError,
+}) {
+  return async function send(result, toastStore, target = null) {
+    if (result.refused) {
+      toastDone(toastStore, REFUSED_SEND[result.refused]);
+      return false;
+    }
+    if (ensureReady) {
+      try {
+        const ready = await ensureReady();
+        if (ready === false) return false;
+      } catch (err) {
+        toastError(toastStore, "Send to CyberChef failed", err, "recipe");
+        return false;
+      }
+    }
+    if (target === "new") recipes.create();
+    else if (target != null) recipes.open(target);
+    inbox.update((list) => [...list, result.entry ?? result.text]);
+    goToRoute("/cyberchef");
+    return true;
+  };
+}
+
 /**
  * The inbox entry for pair `pairId`'s request `raw`, as Insert and the row
  * and entry menus put it in: the whole request, with its source.

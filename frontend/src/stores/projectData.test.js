@@ -282,9 +282,12 @@ test("bootstrap load hydrates immediately, skips deferred stores, and ensureLoad
   await data.resync({ bootstrap: { marker: "boot-3" } });
   assert.deepEqual(calls, ["home.hydrate:boot-3", "armory.resync", "logbook.resync", "ledger.resync"]);
 
-  // clear() resets loaded state so ensureLoaded loads again on the next project.
+  // clear() resets loaded state and invalidates bound project handles.
   calls.length = 0;
+  const bound = data.bind();
+  assert.equal(bound.live(), true);
   data.clear();
+  assert.equal(bound.live(), false);
   assert.equal(data.isLoaded("ledger"), false);
   await data.ensureLoaded("ledger");
   assert.deepEqual(calls.slice(-1), ["ledger.load"]);
