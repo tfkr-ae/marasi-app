@@ -11,7 +11,8 @@ Marasi's primary user interface is the Wails desktop app. Verification drives it
 | Request replay | [launchpad.md](launchpad.md) | Launchpad route opens and replay produces a response plus persisted request data |
 | Request fuzzing | [armory.md](armory.md) | Armory route opens and a controlled run produces persisted traffic |
 | Findings and test cases | [logbook.md](logbook.md) | Logbook route opens, a record saved from the modal or an inline fix persists, and a discarded one leaves nothing in the project |
-| Extensions | [extensions.md](extensions.md) | Extensions route opens, an installed package waits until it is approved, its hook highlights a proxied request, its action runs from the row menu, and `push --watch` never opens the prompt |
+| Rigging (rigs) | [extensions.md](extensions.md) | Rigging route opens, an installed package waits until it is approved, its hook highlights a proxied request, its action runs from the row menu, and `push --watch` never opens the prompt |
+| Workshop (Bench and Rigs) | [workshop.md](workshop.md) | Workshop route opens, a Bench script runs, and a rig's files, Routes and Console show |
 | CyberChef | [cyberchef.md](cyberchef.md) | CyberChef route opens from the rail, Go to and ⌘K, ⌘K works inside its frame, and Send to CyberChef and Insert fill its input |
 | Excalidraw | [excalidraw.md](excalidraw.md) | Excalidraw route opens from the rail, Go to and ⌘K, ⌘/ opens its help, and Add to Drawing and Insert put a card on the drawing |
 | Application settings | [settings.md](settings.md) | Settings route opens and a reversible setting persists to isolated config |

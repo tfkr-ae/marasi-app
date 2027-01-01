@@ -1,31 +1,34 @@
-# Extensions
+# Rigging (rigs)
+
+The page is **Rigging** and its items are **rigs**. The route (`/extensions`), the `extension-*` test ids and `drive.sh extensions` keep the old name. The CLI command is `marasi rig`.
 
 ## Sub-features
 
 - The dock: This project and Library, search, +, and the saved data of removed copies
-- An extension's Overview, Routes and Logs, its switch, settings and API keys
+- A rig's Overview, Routes and Logs, its switch, settings and API keys
 - The approval prompt: after an install or update, from Review, over a shared project, and over kept data
 - The strips under the header: Needs approval, the load error, a missing API key, Differs from library
-- The Extension library: Add to library, Replace, new projects, Add to project
+- The Rig library: Add to library, Replace, new projects, Add to project, and per-package Global settings applied to later installs
+- Settings › Rigging: the skill download and Approvals with Revoke ([settings.md](settings.md)); `Open in Workshop` ([workshop.md](workshop.md))
 - Uninstall with Keep or Delete, then Restore saved data or Start fresh
-- Extension actions in the Ledger, Launchpad, Armory, Logbook and Checkpoint menus, in ⌘K and on the Overview
+- Rig actions in the Ledger, Launchpad, Armory, Logbook and Checkpoint menus, in ⌘K and on the Overview
 - Notifications, Mute, and highlights set by hooks
-- `marasi extension push`, with and without `--watch`, while the app is open
-- An extension's interface: its rail tile (`[data-testid=interface-tile]`), its page, and the prompt before its first run on this device (`[data-testid=approve-interface]`), which an extension approved from the CLI always shows. `scripts/check-interfaces.sh` covers the rest
+- `marasi rig push`, with and without `--watch`, while the app is open
+- A rig's interface: its rail tile (`[data-testid=interface-tile]`), its page, and the prompt before its first run on this device (`[data-testid=approve-interface]`), which a rig approved from the CLI always shows. `scripts/check-interfaces.sh` covers the rest
 
 ## How to get to it (user POV)
 
-Select the rail item `Extensions`. While extensions wait, its title reads `Extensions · N need approval` and it has a badge (`[data-testid=extensions-badge]`). The page root is `[data-testid=extensions-page]`.
+Select the rail item `Rigging`. While rigs wait, its title reads `Rigging · N need(s) approval` and it has a badge (`[data-testid=extensions-badge]`). The page root is `[data-testid=extensions-page]`.
 
 - **Dock.** Rows are `[data-testid=extension-row]`. + opens a file picker and adds its hidden input, `[data-testid=extension-file]`, to the body until a file is picked: in This project it installs, in Library it only saves the file. Kept data of removed copies is `[data-testid=saved-data]`, at the foot of This project.
 - **Workspace.** `[data-testid=extension-header]`, `[data-testid=extension-status]`, one `[data-testid=extension-strip]` per strip, then the tabs. Settings are `[data-testid=extension-settings]`, fields named by their key (`input[name=header]`), with `Reset <label>` once changed. The Routes tab is `[data-testid=extension-routes]` with `select[aria-label=Route]`, `[data-testid=route-status]` and `[data-testid=route-error]`; logs are `[data-testid=extension-logs]`.
-- **Approval prompt.** `[data-testid=approve-extension]`. Values to check show `[data-testid=setting-default]` in the warning colour. Uninstall is `[data-testid=uninstall-extension]`.
+- **Approval prompt.** `[data-testid=approve-extension]`. Values to check show `[data-testid=setting-default]` in the warning colour. The header's `[aria-label=Uninstall]` opens `[data-testid=uninstall-extension]` (`Delete` or `Keep` the saved data, then `Uninstall`). This project | Library are `.dock-segments button`s. A library package shows Global settings (`input[name=<key>]`, `N global override(s)`, reset per key and all) and `Add to project` or `Open in project`.
 
 Shortcuts: `⌘S` searches and `⌘\` toggles the sidebar (context `extensions` in `frontend/src/lib/keybindings/catalog.js`); ↑ and ↓ move the selection.
 
-## Test extensions
+## Test rigs
 
-The CLI's Marasi source has `examples/extensions/auto-highlighter`: settings, a request hook, an action on requests and a project action. Pack it outside the checkout (`marasi extension pack DIR -o FILE`, which needs no service). Write a small second one for what it can't show:
+The CLI's Marasi source has `examples/rigs/auto-highlighter` (the CLI source is the module `go list -m -f '{{.Dir}}' github.com/tfkr-ae/marasi` names): settings, a request hook, an action on requests and a project action. Pack it outside the checkout (`marasi rig pack DIR -o FILE.marasi-rig`, which needs no service). Write a small second one for what it can't show:
 
 - **Notifications:** `marasi:emit("notify", { message = "…", open = { type = "query", query = "…" } })` in a hook or route.
 - **A highlight that a response hook clears:** `request:set_highlight(5)` in `request`, `response:set_highlight(nil)` in `response`. Have the origin wait about 1.5 s, or the row is never seen highlighted.
@@ -40,7 +43,7 @@ The CLI's Marasi source has `examples/extensions/auto-highlighter`: settings, a 
 Run `scripts/drive.sh extensions` for route proof. The driver has no step for a file input. Install from the CLI and press Review:
 
 ```bash
-"$MARASI_VERIFY_STATE_DIR"/bin/marasi --config-dir "$MARASI_VERIFY_STATE_DIR"/marasi extension install --file auto-highlighter.marasi-ext
+"$MARASI_VERIFY_STATE_DIR"/bin/marasi --config-dir "$MARASI_VERIFY_STATE_DIR"/marasi rig install --file auto-highlighter.marasi-rig
 ```
 
 ```json
@@ -65,9 +68,9 @@ Then send a request with an `Authorization` header through the proxy: its Ledger
  {"waitText":"Auto Highlighter: Highlighted 1 request"},{"waitNoSelector":".ledger-row-menu"}]}
 ```
 
-- **Above 1,000 items.** Capture 1,100 requests, query them, press `⌘A` and right-click a row: Extensions is off and reads `Up to 1,000 at a time`.
+- **Above 1,000 items.** Capture 1,100 requests, query them, press `⌘A` and right-click a row: Rigs is off and reads `Up to 1,000 at a time`.
 - **Leaving.** Run a slow project action, change page: `<action> is still running`, then the result as a toast with Show, even once back.
-- **Armory.** Group a run by Status and right-click the group's header; and open a request, then the rail's `.armory-drawer-actions`. Both have Extensions.
+- **Armory.** Group a run by Status and right-click the group's header; and open a request, then the rail's `.armory-drawer-actions`. Both have Rigs.
 
 ### push --watch
 
@@ -79,13 +82,13 @@ window.__bad = []; new MutationObserver(() => {
 }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
 ```
 
-Run `marasi extension push DIR --watch` in the background, wait for each version in the header, and save: a new version, a new permission (the terminal prints `new permission: …`), and Lua that doesn't parse (the terminal prints the error, and the page keeps the last version, Running). `__bad` stays empty. Stop it with an interrupt. A one-off push of a new version shows Needs approval and opens nothing.
+Run `marasi rig push DIR --watch` in the background, wait for each version in the header, and save: a new version, a new permission (the terminal prints `new permission: …`), and Lua that doesn't parse (the terminal prints the error, and the page keeps the last version, Running). `__bad` stays empty. Stop it with an interrupt. A one-off push of a new version shows Needs approval and opens nothing.
 
 ### A shared project
 
-Make one on a second config dir, whose instance has its own approvals: start a service there with `--config-dir /tmp/other --port <free>`, install the extensions, `extension approve <id> --set webhook=https://…`, `PUT /checkpoint/script` over its socket (`curl --unix-socket /tmp/other/instances/default.sock http://x/checkpoint/script`), `project export <state dir>/marasi/projects/shared.marasi`, and stop it. Then `project open --name shared` on the verified instance. Expect the badge, exactly one toast (`2 extensions need approval`), no prompt, the changed values marked in the prompt, and Checkpoint's `Rules need approval` ([checkpoint.md](checkpoint.md)). Open it once from the Ledger and once from the Extensions page: the page reads the library as the project loads, which used to lose the toast. Export under another name to open it unapproved again.
+Make one on a second config dir, whose instance has its own approvals: start a service there with `--config-dir /tmp/other --port <free>`, install the rigs, `rig approve <id> --set webhook=https://…`, `PUT /checkpoint/script` over its socket (`curl --unix-socket /tmp/other/instances/default.sock http://x/checkpoint/script`), `project export <state dir>/marasi/projects/shared.marasi`, and stop it. Then `project open --name shared` on the verified instance. Expect the badge, exactly one toast (`2 rigs need approval`), no prompt, the changed values marked in the prompt, and Checkpoint's `Rules need approval` ([checkpoint.md](checkpoint.md)). Open it once from the Ledger and once from the Rigging page: the page reads the library as the project loads, which used to lose the toast. Export under another name to open it unapproved again.
 
-### An extension's interface
+### A rig's interface
 
 `scripts/check-interfaces.sh` covers interfaces headlessly, and `docs/agents/maps/extensions.md` ("Checking it") says how. To see the example or the hostile one in a verified instance:
 
@@ -93,10 +96,10 @@ Make one on a second config dir, whose instance has its own approvals: start a s
 node frontend/interface-checks/packages.js "$MARASI_VERIFY_STATE_DIR"/packages
 node frontend/interface-checks/listener.js 24000 127.0.0.1 &   # every hit is a line; "(connected)" alone is a connection opened ahead of time, which the approval warns of
 marasi() { "$MARASI_VERIFY_STATE_DIR"/bin/marasi --config-dir "$MARASI_VERIFY_STATE_DIR"/marasi "$@" </dev/null; }
-marasi extension push "$MARASI_VERIFY_STATE_DIR"/packages/example
-marasi extension push "$MARASI_VERIFY_STATE_DIR"/packages/hostile
-marasi extension approve tfkr/interface-example
-marasi extension approve tfkr/interface-hostile --set listener=http://127.0.0.1:24000
+marasi rig push "$MARASI_VERIFY_STATE_DIR"/packages/example
+marasi rig push "$MARASI_VERIFY_STATE_DIR"/packages/hostile
+marasi rig approve tfkr/interface-example
+marasi rig approve tfkr/interface-hostile --set listener=http://127.0.0.1:24000
 ```
 
 - Each asks once on this device: `[data-testid=interface-tile]`, then Approve and open in `[data-testid=approve-interface]`.
@@ -127,6 +130,6 @@ It then starts no local service: press Enter manually and pair with `control-url
 
 - An approved version with no saved data starts without asking, by design, so a second install or push of the same bytes shows no prompt. Change the version, or save something first.
 - Shortcuts don't run while a modal is open: to see the prompt in both themes, press Not now, change the theme, and Review again.
-- `marasi extension call` reads its input from stdin when that isn't a terminal, and waits: add `</dev/null`.
-- A library package with New projects on is in every project you create, running, with default settings.
+- `marasi rig call` reads its input from stdin when that isn't a terminal, and waits: add `</dev/null`.
+- A library package with New projects on is in every project you create, running, with the package defaults or its global settings.
 - Two Reviews queue two prompts, shown one after the other.
