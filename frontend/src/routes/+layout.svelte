@@ -83,6 +83,7 @@
 	} from "../lib/tools/documents.js";
 	import { reportLogbookEdits } from "../stores/logbookStore";
 	import { reportUnsavedWorkshopEdits } from "../stores/workshopRigsStore.js";
+	import { reportUnsavedWaypointEdits } from "../stores/waypointStore.js";
 	import {
 		checkpointItemContext,
 		checkpointStore,
@@ -805,6 +806,7 @@
 			toastWarning(toastStore, message),
 		);
 		const stopReportingWorkshopEdits = reportUnsavedWorkshopEdits();
+		const stopReportingWaypointEdits = reportUnsavedWaypointEdits();
 		on("update-available", onUpdateAvailable);
 		on(QUIT_QUESTION_EVENT, onQuitQuestion);
 		on("update-progress", onUpdateProgress);
@@ -876,6 +878,7 @@
 			stopToolDocumentToasts();
 			stopToolDocumentRenameToasts();
 			stopReportingWorkshopEdits();
+			stopReportingWaypointEdits();
 			removeMenuShortcuts();
 			stopAbandonToasts?.();
 			stopNotifications?.();

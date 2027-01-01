@@ -12,6 +12,8 @@
     "launchpad:read",
     "launchpad:write",
     "scope:read",
+    "waypoints:read",
+    "waypoints:write",
     "ui:navigate"
   ],
   "settings": [

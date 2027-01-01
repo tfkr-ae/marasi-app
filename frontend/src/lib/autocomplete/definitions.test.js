@@ -33,6 +33,7 @@ const TYPE_NAMES = {
   settings: "settings",
   state: "state",
   traffic: "traffic",
+  waypoints: "waypoints",
 };
 
 // What each editor completes, and the part of the recording it must match.
@@ -85,8 +86,12 @@ test("each editor completes its own API", () => {
   assert.deepEqual(offered(extensionCompletionSource, "marasi:documents():ren"), ["rename"]);
   assert.deepEqual(offered(extensionCompletionSource, "marasi:settings():g"), ["get"]);
   assert.deepEqual(offered(extensionCompletionSource, "settings:g"), ["get"]);
+  assert.deepEqual(offered(extensionCompletionSource, "marasi:way"), ["waypoints"]);
+  assert.deepEqual(offered(extensionCompletionSource, "marasi:waypoints():res"), ["resolve"]);
+  assert.deepEqual(offered(extensionCompletionSource, "waypoints:set_"), ["set_text"]);
   assert.deepEqual(offered(extensionCompletionSource, "request:set_h"), ["set_host", "set_highlight"]);
   assert.deepEqual(offered(checkpointCompletionSource, "marasi:doc"), []);
+  assert.deepEqual(offered(checkpointCompletionSource, "marasi:way"), []);
   assert.deepEqual(offered(checkpointCompletionSource, "request:set_h"), []);
   assert.deepEqual(offered(checkpointCompletionSource, "request:pat"), ["path"]);
   assert.deepEqual(offered(checkpointCompletionSource, "marasi.strings:has_p"), ["has_prefix"]);

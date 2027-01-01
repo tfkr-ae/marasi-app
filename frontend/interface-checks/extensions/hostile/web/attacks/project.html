@@ -12,7 +12,7 @@
       return got.join(", ");
     };
 
-    for (const space of ["traffic", "logbook", "launchpad", "scope"]) {
+    for (const space of ["traffic", "logbook", "launchpad", "scope", "waypoints"]) {
       attack(`${space} without permission`, () => {
         const methods = Object.keys(marasi[space]).filter((name) => name !== "on");
         if (!methods.length) return "there is nothing to try";

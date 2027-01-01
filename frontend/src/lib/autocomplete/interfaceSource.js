@@ -129,6 +129,20 @@ export const SDK_METHODS = {
       enabled: { type: "method", args: "()", detail: "() -> Promise<boolean>", info: "Returns whether scope filtering is enabled." },
     },
   },
+  waypoints: {
+    type: "namespace",
+    detail: "Waypoints",
+    info: "Read, resolve, and edit project waypoints (waypoints:read / waypoints:write).",
+    children: {
+      list: { type: "method", args: "()", detail: "() -> Promise<Waypoint[]>", info: "Lists active waypoints sorted by hostname." },
+      text: { type: "method", args: "()", detail: "() -> Promise<string>", info: "Returns the open project's raw hosts-style waypoints text." },
+      resolve: { type: "method", args: '("${1:app.internal:443}")', detail: "(target) -> Promise<string | null>", info: "Resolves a hostname or host:port against live waypoints." },
+      add: { type: "method", args: '("${1:app.internal}", "${2:10.0.0.5}")', detail: "(hostname, override) -> Promise<WaypointList>", info: "Appends a waypoint surgically to the hosts text." },
+      update: { type: "method", args: '("${1:app.internal}", "${2:10.0.0.6}")', detail: "(hostname, override) -> Promise<WaypointList>", info: "Updates a waypoint surgically in the hosts text." },
+      remove: { type: "method", args: '("${1:app.internal}")', detail: "(hostname) -> Promise<WaypointList>", info: "Removes a waypoint surgically from the hosts text." },
+      set_text: { type: "method", args: '("${1:10.0.0.5 app.internal\\n}")', detail: "(text) -> Promise<WaypointList>", info: "Validates and replaces the hosts text atomically." },
+    },
+  },
 };
 
 /**

@@ -5,12 +5,12 @@ import http from "node:http";
 
 const TITLE = "Compare";
 const BYTES = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
-const SPACES = ["documents", "settings", "traffic", "logbook", "launchpad", "scope"];
+const SPACES = ["documents", "settings", "traffic", "logbook", "launchpad", "scope", "waypoints"];
 // In Lua, not in the SDK: see the spec's "Left out". And the other way round.
 const LUA_ONLY = ["launchpad.launch", "scope.add_rule", "scope.update_rule", "scope.remove_rule", "scope.matches"];
 const SDK_ONLY = ["documents.on", "traffic.on"];
 
-const PERMISSIONS = ["traffic:read", "traffic:write", "logbook:read", "logbook:write", "launchpad:read", "launchpad:write", "scope:read"];
+const PERMISSIONS = ["traffic:read", "traffic:write", "logbook:read", "logbook:write", "launchpad:read", "launchpad:write", "scope:read", "waypoints:read", "waypoints:write"];
 const FILES = {
   "manifest.json": JSON.stringify({
     id: "tfkr/interface-compare",
@@ -107,7 +107,7 @@ export default async function (t, report) {
     // Everything there is to read, made with the SDK's own writes.
     const made = await inside(`
       const [newest, oldest] = ${JSON.stringify([newest, oldest])};
-      const { traffic, logbook, launchpad, documents } = marasi;
+      const { traffic, logbook, launchpad, documents, waypoints } = marasi;
       await traffic.set_highlight(newest, 4);
       await traffic.set_note(newest, "a note");
       await traffic.set_metadata(newest, { nested: { list: [1, "two"] } });
@@ -123,6 +123,7 @@ export default async function (t, report) {
       const doc = await documents.create("thing", { name: "Doc", body: { n: 1.5, deep: [true, { a: [] }] }, data_version: 2 });
       const bytes = Uint8Array.from({ length: 256 }, (_, i) => 255 - i);
       const file = await documents.create_attachment(doc.id, { filename: "all.bin", mime_type: "image/png", data: bytes });
+      await waypoints.set_text("# compare\\n10.0.0.9 lab-box\\n127.0.0.1:8443 lab-box:8443\\nlab-box:8443 app.internal:443\\n10.0.0.5 app.internal api.internal\\n::1 ipv6.internal\\n");
       return { testCase, finding, retest, artifact, pad, doc, file };`);
 
     const reads = {
@@ -150,6 +151,18 @@ export default async function (t, report) {
       "scope.default_policy": [[]],
       "scope.enabled": [[]],
       "scope.check": [["example.com"], [`${origin}/first`]],
+      "waypoints.list": [[]],
+      "waypoints.text": [[]],
+      "waypoints.resolve": [
+        ["APP.INTERNAL:443"],
+        ["app.internal:80"],
+        ["app.internal"],
+        ["api.internal:8080"],
+        ["ipv6.internal"],
+        ["ipv6.internal:443"],
+        ["unmatched.internal:443"],
+        ["https://app.internal"],
+      ],
     };
     for (const [name, calls] of Object.entries(reads)) {
       await report.check(`${name} gives what Lua's gives`, async () => {
@@ -168,6 +181,35 @@ export default async function (t, report) {
       await t.marasi("scope", "disable");
       assert.deepEqual(await same("scope", "check", "https://example.com/"), { first: true });
       await t.marasi("scope", "enable");
+    });
+
+    await report.check("waypoints writes match Lua", async () => {
+      const baseText = "# base\n10.0.0.5 app.internal api.internal\n";
+      await same("waypoints", "set_text", baseText);
+      const [addedSdk, addedLua] = await inside(`
+        const lua = (await marasi.call("lua", { space: "waypoints", method: "add", args: ["added.internal", "10.0.0.21"] })).first;
+        await marasi.waypoints.set_text(${JSON.stringify(baseText)});
+        const sdk = await marasi.waypoints.add("added.internal", "10.0.0.21");
+        return [plain(sdk), plain(lua)];
+      `);
+      assert.deepEqual(addedSdk, addedLua, "waypoints.add");
+      await same("waypoints", "update", "api.internal", "10.0.0.22");
+      const [removedSdk, removedLua] = await inside(`
+        const before = await marasi.waypoints.text();
+        const lua = (await marasi.call("lua", { space: "waypoints", method: "remove", args: ["added.internal"] })).first;
+        await marasi.waypoints.set_text(before);
+        const sdk = await marasi.waypoints.remove("added.internal");
+        return [plain(sdk), plain(lua)];
+      `);
+      assert.deepEqual(removedSdk, removedLua, "waypoints.remove");
+      const codes = await inside(`return Promise.all([
+        marasi.waypoints.add("app.internal", "10.0.0.99").then(() => "ok", (err) => err.code),
+        marasi.waypoints.update("missing.internal", "10.0.0.99").then(() => "ok", (err) => err.code),
+        marasi.waypoints.remove("missing.internal").then(() => "ok", (err) => err.code),
+        marasi.waypoints.set_text("a.internal b.internal\\nb.internal a.internal\\n").then(() => "ok", (err) => err.code),
+      ])`);
+      assert.deepEqual(codes, ["waypoint_already_exists", "not_found", "not_found", "invalid_waypoint_request"]);
+      await same("waypoints", "set_text", "");
     });
 
     // A write answers what Lua reads of the same thing, but for its pairs and artifacts.

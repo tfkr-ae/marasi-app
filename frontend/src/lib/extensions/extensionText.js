@@ -57,6 +57,8 @@ const PERMISSIONS = {
   "launchpad:write": "Create, change and delete launchpads",
   "scope:read": "Read the scope rules",
   "scope:write": "Add and change its own scope rules",
+  "waypoints:read": "Read and resolve the project's waypoints",
+  "waypoints:write": "Add, change and delete project waypoints",
   network: "Make network requests from its Lua code",
   "ui:navigate": "Ask to open pages in the app",
 };
@@ -77,9 +79,10 @@ export function permissionRows(permissions, replaced = null) {
 // The permissions Marasi's catalog gives an exfiltration warning.
 const EXFILTRATION = new Set(["network", "hooks:write"]);
 
-// Those that hand an interface project data. Updating a finding, a test case
-// or a launchpad answers with all of it.
-const readsProject = (permission) => permission.endsWith(":read") || permission === "logbook:write" || permission === "launchpad:write";
+// Those that hand an interface project data. Updating a finding, a test case,
+// a launchpad or a waypoint answers with it.
+const readsProject = (permission) =>
+  permission.endsWith(":read") || permission === "logbook:write" || permission === "launchpad:write" || permission === "waypoints:write";
 
 /**
  * Why approving `permissions` needs the warning that project data can get out:

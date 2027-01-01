@@ -88,6 +88,14 @@
       await use("scope", "default_policy");
       await use("scope", "rules");
       const [inScope] = await use("scope", "check", "https://example.com/");
+
+      const savedWaypoints = await use("waypoints", "text");
+      await use("waypoints", "add", "example.internal", "10.0.0.5");
+      await use("waypoints", "update", "example.internal", "10.0.0.6");
+      await use("waypoints", "list");
+      await use("waypoints", "resolve", "example.internal:443");
+      await use("waypoints", "remove", "example.internal");
+      await use("waypoints", "set_text", savedWaypoints);
       return `Every method answered. example.com is ${inScope ? "in" : "out of"} scope.`;
     }
     section.querySelector("[data-do=try]").addEventListener("click", async () => {

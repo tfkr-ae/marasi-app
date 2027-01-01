@@ -279,7 +279,7 @@ export function rowBadges(row, { bodySearch = false } = {}) {
   }
   if (meta.has_note == 1 || row?.Note) badges.push({ key: "note", label: "Has a note" });
   if (meta.override_host) {
-    badges.push({ key: "override-host", label: `Host overridden: ${meta.override_host}` });
+    badges.push({ key: "override-host", label: `Waypoint: ${meta.override_host}` });
   }
   return badges;
 }

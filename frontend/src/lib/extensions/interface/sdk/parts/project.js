@@ -14,6 +14,7 @@ const METHODS = {
   ],
   launchpad: ["list", "get", "create", "update", "delete", "link", "unlink", "rename_entry", "move_entries"],
   scope: ["rules", "check", "default_policy", "enabled"],
+  waypoints: ["list", "text", "resolve", "add", "update", "remove", "set_text"],
 };
 // Those with events of Marasi's to listen to.
 const LISTENING = ["documents", "traffic"];

@@ -65,6 +65,89 @@ test("buildPromoteRigPayload avoids package ID collisions with already installed
   assert.equal(manifest.id, "workshop/probe-3");
 });
 
+test("buildPromoteRigPayload detects waypoints:read and waypoints:write from snippet usage", () => {
+  const readOnly = JSON.parse(
+    buildPromoteRigPayload({
+      name: "Resolve Target",
+      kind: "script",
+      code: `local target = marasi:waypoints():resolve("app.internal:443")\nreturn { target = target }`,
+    }).files["manifest.json"],
+  );
+  assert.ok(readOnly.permissions.includes("waypoints:read"));
+  assert.ok(!readOnly.permissions.includes("waypoints:write"));
+
+  const writeOnly = JSON.parse(
+    buildPromoteRigPayload({
+      name: "Sync Waypoints",
+      kind: "script",
+      code: `return marasi:waypoints():set_text("10.0.0.5 app.internal\\n")`,
+    }).files["manifest.json"],
+  );
+  assert.ok(writeOnly.permissions.includes("waypoints:write"));
+  assert.ok(!writeOnly.permissions.includes("waypoints:read"));
+
+  const readWrite = JSON.parse(
+    buildPromoteRigPayload({
+      name: "Toggle Waypoint",
+      kind: "script",
+      code: `local wp = marasi:waypoints()\nlocal cur = wp:list()\nwp:add("api.internal", "10.0.0.6")\nreturn cur`,
+    }).files["manifest.json"],
+  );
+  assert.ok(readWrite.permissions.includes("waypoints:read"));
+  assert.ok(readWrite.permissions.includes("waypoints:write"));
+
+  const hookRead = JSON.parse(
+    buildPromoteRigPayload({
+      name: "Tag Waypoint",
+      kind: "hook",
+      code: `return {\n  request = function(req)\n    local dest = marasi:waypoints():resolve(req:host())\n    if dest then req:metadata().dest = dest end\n  end,\n}`,
+    }).files["manifest.json"],
+  );
+  assert.deepEqual(hookRead.permissions, ["hooks:write", "network", "waypoints:read"]);
+
+  // Unrelated :add / :update calls on other objects must not grant waypoints:write.
+  const readWithOtherWrites = JSON.parse(
+    buildPromoteRigPayload({
+      name: "Read Waypoints With Header Add",
+      kind: "script",
+      code: [
+        `local dest = marasi:waypoints():resolve("app.internal:443")`,
+        `req:headers():add("X-Dest", dest or "")`,
+        `marasi:state():update("last", dest)`,
+        `return { dest = dest }`,
+      ].join("\n"),
+    }).files["manifest.json"],
+  );
+  assert.ok(readWithOtherWrites.permissions.includes("waypoints:read"));
+  assert.ok(!readWithOtherWrites.permissions.includes("waypoints:write"));
+
+  // Unrelated :list calls on other objects must not grant waypoints:read.
+  const writeWithTrafficList = JSON.parse(
+    buildPromoteRigPayload({
+      name: "Write Waypoints After Traffic List",
+      kind: "script",
+      code: [
+        `local page = marasi:traffic():list({ limit = 5 })`,
+        `marasi:waypoints():set_text("10.0.0.5 app.internal\\n")`,
+        `return { seen = #page.items }`,
+      ].join("\n"),
+    }).files["manifest.json"],
+  );
+  assert.ok(writeWithTrafficList.permissions.includes("waypoints:write"));
+  assert.ok(!writeWithTrafficList.permissions.includes("waypoints:read"));
+
+  // Reference to marasi:waypoints() with no recognized method falls back to waypoints:read.
+  const bareRef = JSON.parse(
+    buildPromoteRigPayload({
+      name: "Bare Waypoint Handle",
+      kind: "script",
+      code: `local wp = marasi:waypoints()\nreturn { ok = wp ~= nil }`,
+    }).files["manifest.json"],
+  );
+  assert.ok(bareRef.permissions.includes("waypoints:read"));
+  assert.ok(!bareRef.permissions.includes("waypoints:write"));
+});
+
 test("defaultSnippetCode provides valid colon-call Marasi Lua starters for script and hook", () => {
   const script = defaultSnippetCode("script");
   const hook = defaultSnippetCode("hook");

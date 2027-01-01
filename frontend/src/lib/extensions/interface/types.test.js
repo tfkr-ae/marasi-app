@@ -9,7 +9,7 @@ import ts from "typescript";
 import { openInterface, refusalOf } from "./testKit.js";
 
 const ID = "01980000-0000-7000-8000-000000000001";
-const PERMISSIONS = ["traffic", "logbook", "launchpad"].flatMap((space) => [`${space}:read`, `${space}:write`]).concat("scope:read", "ui:navigate");
+const PERMISSIONS = ["traffic", "logbook", "launchpad", "waypoints"].flatMap((space) => [`${space}:read`, `${space}:write`]).concat("scope:read", "ui:navigate");
 
 const source = ts.createSourceFile("marasi.d.ts", readFileSync(new URL("./sdk/marasi.d.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const declared = new Map();

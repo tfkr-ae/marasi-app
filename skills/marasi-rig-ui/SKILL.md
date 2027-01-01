@@ -68,6 +68,7 @@ Lua and the interface share `manifest.json`'s `permissions`:
 | `logbook:read` / `logbook:write` | `logbook` reads / creates, updates, deletes, links, artifacts |
 | `launchpad:read` / `launchpad:write` | `launchpad` reads / creates, updates, deletes, links, moves |
 | `scope:read` | `scope` (`rules`, `check`, `default_policy`, `enabled`) |
+| `waypoints:read` / `waypoints:write` | `waypoints` (`list`, `text`, `resolve`) / `add`, `update`, `remove`, `set_text` |
 
 Each device approves a Rig interface separately by the SHA-256 of its HTML, so CLI approval (`marasi rig approve`) still prompts on first open in Marasi App. `marasi rig push --watch` marks builds as development so reloads run without re-prompting while permissions stay within the package's last approval. `background: true` starts the interface hidden on project open once approved with background consent (toggled per device on **Rigging**). On iOS, Rig interfaces require enabling Settings → Rigging → Rig interfaces.
 

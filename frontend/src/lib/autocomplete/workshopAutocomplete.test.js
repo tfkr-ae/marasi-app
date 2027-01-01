@@ -176,12 +176,14 @@ test("Lua completion filters by VM scope (hooks vs routes vs bench vs all) and p
   assert.ok(hooksMarasi.includes("log"));
   assert.ok(hooksMarasi.includes("state"));
   assert.ok(hooksMarasi.includes("emit"));
+  assert.ok(hooksMarasi.includes("waypoints"));
   assert.ok(!hooksMarasi.includes("documents"));
   assert.ok(!hooksMarasi.includes("traffic"));
   assert.ok(!hooksMarasi.includes("logbook"));
   assert.ok(!hooksMarasi.includes("launchpad"));
   assert.ok(!hooksMarasi.includes("error"));
   assert.ok(labels(hooksSource, "req", LUA_EXT).includes("request"));
+  assert.deepEqual(labels(hooksSource, "marasi:waypoints():", LUA_EXT).sort(), ["list", "resolve", "text"]);
 
   // Routes VM: has routes + both, excludes hook export snippets.
   const routesMarasi = labels(routesSource, "marasi:", LUA_EXT);
@@ -189,16 +191,25 @@ test("Lua completion filters by VM scope (hooks vs routes vs bench vs all) and p
   assert.ok(routesMarasi.includes("traffic"));
   assert.ok(routesMarasi.includes("logbook"));
   assert.ok(routesMarasi.includes("launchpad"));
+  assert.ok(routesMarasi.includes("waypoints"));
   assert.ok(routesMarasi.includes("error"));
   assert.ok(routesMarasi.includes("log"));
   assert.ok(!labels(routesSource, "req", LUA_EXT).includes("request"));
+  assert.deepEqual(labels(routesSource, "marasi:waypoints():", LUA_EXT).sort(), ["add", "list", "remove", "resolve", "set_text", "text", "update"]);
 
   // Bench VM: routes-like project APIs, no hook snippets.
   const benchMarasi = labels(benchSource, "marasi:", LUA_EXT);
   assert.ok(benchMarasi.includes("traffic"));
   assert.ok(benchMarasi.includes("logbook"));
   assert.ok(benchMarasi.includes("launchpad"));
+  assert.ok(benchMarasi.includes("waypoints"));
   assert.ok(!labels(benchSource, "req", LUA_EXT).includes("request"));
+  assert.deepEqual(labels(benchSource, "marasi:waypoints():", LUA_EXT).sort(), ["add", "list", "remove", "resolve", "set_text", "text", "update"]);
+
+  // Fallback manifest permissions include waypoints:read and waypoints:write.
+  const fallbackManifestSource = createManifestCompletionSource({ getContract });
+  const fallbackPerms = labels(fallbackManifestSource, '{\n  "permissions": [\n    "way', [json()]);
+  assert.deepEqual(fallbackPerms.sort(), ["waypoints:read", "waypoints:write"]);
 
   // All VM: includes everything.
   assert.ok(labels(allSource, "marasi:", LUA_EXT).includes("documents"));
@@ -396,6 +407,8 @@ test("Rig interface completions cover window.marasi.* SDK methods and .m-* CSS u
   const docSdk = labels(jsSource, "await marasi.documents.cr", [javascript()]);
   assert.ok(docSdk.includes("create"));
   assert.ok(docSdk.includes("create_attachment"));
+  const wpSdk = labels(jsSource, "await marasi.waypoints.", [javascript()]);
+  assert.deepEqual(wpSdk.sort(), ["add", "list", "remove", "resolve", "set_text", "text", "update"]);
 
   // HTML <style> and standalone CSS complete .m-* selectors and --m-* variables.
   const styleClasses = labels(htmlSource, "<style>\n.m-pane", [html()]);

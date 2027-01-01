@@ -5,7 +5,7 @@
 // action stops with a superseded error the UI shows nothing for.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { switchingService, refusal } from "./switchingService.js";
+import { switchingService } from "./switchingService.js";
 import { createWaypointStore } from "./createWaypointStore.js";
 import { isSuperseded } from "../lib/service/errors.js";
 import { createLedgerApi } from "./ledgerApi.js";
@@ -291,15 +291,15 @@ test("WebSocket populate: a switch during message paging stops and writes nothin
   assert.equal(get(webSocket).historyByRequestId.r1?.error, "");
 });
 
-const waypointTaken = { "POST /waypoint": refusal(409, { error: "waypoint_already_exists", message: "exists" }) };
-
-test("Waypoint save: a switch while the add is refused updates nothing on B", async () => {
-  const service = switchingService(waypointTaken);
+test("Waypoint saveText: a switch mid-PUT stops with superseded and sends nothing to B", async () => {
+  const service = switchingService({
+    "PUT /waypoint/text": { items: [{ hostname: "x.test", override: "127.0.0.1" }], text: "127.0.0.1 x.test" },
+  });
   const waypoints = createWaypointStore(service.client);
-  service.switchWhen("POST /waypoint");
+  service.switchWhen("PUT /waypoint/text");
 
-  await assert.rejects(waypoints.save("x.test", "127.0.0.1"), isSuperseded);
+  await assert.rejects(waypoints.saveText("127.0.0.1 x.test"), isSuperseded);
 
-  assert.deepEqual(service.onA(), ["POST /waypoint"]);
+  assert.deepEqual(service.onA(), ["PUT /waypoint/text"]);
   assert.deepEqual(service.onB(), []);
 });

@@ -23,6 +23,45 @@ function uniquePackageId(baseSlug, existingPackageIds = []) {
   return `workshop/${baseSlug}-${Date.now()}`;
 }
 
+const WAYPOINT_READ_METHODS = new Set(["list", "text", "resolve"]);
+const WAYPOINT_WRITE_METHODS = new Set(["add", "update", "remove", "set_text"]);
+
+function detectWaypointPermissions(text) {
+  if (!/\bmarasi\s*:\s*waypoints\b/.test(text)) return [];
+  let hasRead = false;
+  let hasWrite = false;
+
+  const recordMethod = (method) => {
+    if (WAYPOINT_READ_METHODS.has(method)) hasRead = true;
+    else if (WAYPOINT_WRITE_METHODS.has(method)) hasWrite = true;
+  };
+
+  // Direct calls: marasi:waypoints():<method>(...)
+  const directRe = /\bmarasi\s*:\s*waypoints\s*\(\s*\)\s*:\s*(add|update|remove|set_text|list|text|resolve)\s*\(/g;
+  for (const match of text.matchAll(directRe)) {
+    recordMethod(match[1]);
+  }
+
+  // Calls through variables assigned from marasi:waypoints():
+  // `local wp = marasi:waypoints()` or `wp = marasi:waypoints()`
+  const aliases = new Set();
+  const assignRe = /(?:^|[^\w.])(?:local\s+)?([A-Za-z_]\w*)\s*=\s*marasi\s*:\s*waypoints\s*\(\s*\)(?!\s*[:.])/g;
+  for (const match of text.matchAll(assignRe)) {
+    aliases.add(match[1]);
+  }
+  for (const name of aliases) {
+    const aliasRe = new RegExp(`\\b${name}\\s*:\\s*(add|update|remove|set_text|list|text|resolve)\\s*\\(`, "g");
+    for (const match of text.matchAll(aliasRe)) {
+      recordMethod(match[1]);
+    }
+  }
+
+  const perms = [];
+  if (hasRead || !hasWrite) perms.push("waypoints:read");
+  if (hasWrite) perms.push("waypoints:write");
+  return perms;
+}
+
 function scriptPermissions(code) {
   const text = String(code ?? "");
   const perms = new Set(["traffic:read", "network"]);
@@ -41,7 +80,14 @@ function scriptPermissions(code) {
     perms.add("scope:read");
     if (/:(?:add_|update_|delete_|set_)/.test(text)) perms.add("scope:write");
   }
+  for (const perm of detectWaypointPermissions(text)) perms.add(perm);
   return [...perms];
+}
+
+function hookPermissions(code) {
+  const perms = ["hooks:write", "network"];
+  if (/marasi:waypoints\b/.test(String(code ?? ""))) perms.push("waypoints:read");
+  return perms;
 }
 
 function indentLuaBody(code) {
@@ -69,7 +115,7 @@ export function buildPromoteRigPayload(snippet, { existingPackageIds = [] } = {}
     version: "0.1.0",
     author: "Workshop",
     description: `Promoted from Bench ${isHook ? "hook" : "script"} snippet`,
-    permissions: isHook ? ["hooks:write", "network"] : scriptPermissions(code),
+    permissions: isHook ? hookPermissions(code) : scriptPermissions(code),
     actions: isHook
       ? []
       : [
