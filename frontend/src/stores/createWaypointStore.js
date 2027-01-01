@@ -90,32 +90,6 @@ export function createWaypointStore(client) {
       return data;
     },
 
-    // Adds the waypoint, or updates the one the service already has for
-    // `hostname` (it refuses to add that one twice). Both requests go
-    // through one binding, so a switch before the refusal lands updates
-    // nothing on the next connection.
-    async save(hostname, override) {
-      const thisRun = run;
-      const link = client.bind?.() ?? client;
-      const waypoint = { hostname, override };
-      let data;
-      try {
-        data = await link.post("/waypoint", waypoint);
-      } catch (err) {
-        if (err?.code !== "waypoint_already_exists") throw err;
-        data = await link.post("/waypoint/update", waypoint);
-      }
-      if (thisRun === run) apply(data, { clearDirty: true });
-      return data;
-    },
-    async remove(hostname) {
-      const thisRun = run;
-      const link = client.bind?.() ?? client;
-      const data = await link.del("/waypoint", { hostname });
-      if (thisRun === run) apply(data, { clearDirty: true });
-      return data;
-    },
-
     onChanged: (payload) => apply(payload, { isRemote: true }),
   };
 }

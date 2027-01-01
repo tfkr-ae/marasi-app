@@ -1,12 +1,38 @@
-// Shared CodeMirror 6 extension builder for Settings → Waypoints.
-// Kept in a pure JS module so `node --test` verifies `EditorState.create(...)`,
-// inline line-error decorations, theme modes, and Mod-s save keybinding.
+// Shared CodeMirror 6 extension builder and hosts-file StreamLanguage for
+// Settings → Waypoints. Kept in a pure JS module so `node --test` verifies
+// `EditorState.create(...)`, syntax tokens, inline line-error decorations,
+// theme modes, find memory, and Mod-s save handling.
 import { basicSetup } from "codemirror";
+import { StreamLanguage } from "@codemirror/language";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
-import { Decoration, EditorView, keymap, placeholder } from "@codemirror/view";
+import { Decoration, EditorView, placeholder } from "@codemirror/view";
 import { editorTheme } from "../editorTheme.js";
 import { appKeys } from "../editorKeys.js";
-import { hostsLanguage } from "./hosts.js";
+import { findMemory } from "../editorFindMemory.js";
+
+/**
+ * CodeMirror StreamLanguage highlighting `/etc/hosts`-style Waypoint lines:
+ * `#` full-line and inline comments, first active token (`<override>`) in one
+ * highlight style, and subsequent hostname tokens (`<hostname>...`) in another.
+ */
+export const hostsMode = {
+  name: "hosts",
+  startState: () => ({ column: 0 }),
+  token(stream, state) {
+    if (stream.sol()) state.column = 0;
+    if (stream.eatSpace()) return null;
+    if (stream.peek() === "#") {
+      stream.skipToEnd();
+      return "comment";
+    }
+    // Consume one whitespace-delimited token stopping before `#` comments.
+    stream.eatWhile((ch) => ch !== " " && ch !== "\t" && ch !== "#");
+    const col = state.column++;
+    return col === 0 ? "number" : "string";
+  },
+};
+
+export const hostsLanguage = StreamLanguage.define(hostsMode);
 
 // Module singletons so CodeMirror never injects duplicate <style> elements on re-render.
 const WAYPOINT_EDITOR_THEME = EditorView.theme({
@@ -24,6 +50,8 @@ const WAYPOINT_ERROR_THEME = EditorView.baseTheme({
 const WAYPOINT_PLACEHOLDER = placeholder(
   "# Redirect target hosts like /etc/hosts\n# 10.0.0.5 app.internal api.internal\n# 127.0.0.1:8443 app.internal:443",
 );
+
+const WAYPOINT_FIND = findMemory("settings:waypoints");
 
 /** Creates the reconfigurable CodeMirror compartments for the Waypoints editor. */
 export function createWaypointsCompartments() {
@@ -89,6 +117,7 @@ export function buildWaypointsEditorState({
     WAYPOINT_EDITOR_THEME,
     WAYPOINT_ERROR_THEME,
     WAYPOINT_PLACEHOLDER,
+    ...WAYPOINT_FIND,
     EditorView.contentAttributes.of({
       "aria-label": "Waypoints hosts editor",
       "aria-multiline": "true",
@@ -103,18 +132,6 @@ export function buildWaypointsEditorState({
           return true;
         },
       }),
-    ),
-    Prec.highest(
-      keymap.of([
-        {
-          key: "Mod-s",
-          preventDefault: true,
-          run: () => {
-            onSave?.();
-            return true;
-          },
-        },
-      ]),
     ),
     compartments.theme.of(values.theme),
     compartments.vim.of(values.vim),

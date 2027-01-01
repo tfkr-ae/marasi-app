@@ -311,6 +311,9 @@ test("waypoints reads, resolves chains and IPv6, and writes return {items, text}
   assert.equal(await waypoints.resolve(""), null);
   assert.equal(await waypoints.resolve("https://app.internal"), null);
   assert.equal(await waypoints.resolve("app.internal:99999"), null);
+  assert.equal(await waypoints.resolve("1.2.3.4::1"), null);
+  assert.equal(await waypoints.resolve("1.2.3.4::"), null);
+  assert.equal(await waypoints.resolve("[1.2.3.4::1]:443"), null);
 
   // Writes send exact routes/bodies and return {items, text}.
   const added = await waypoints.add("new.internal", "10.0.0.20");

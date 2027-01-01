@@ -187,7 +187,7 @@ The app can't see a key pressed in the view, so the interface passes it on.
 
 ### The project's data
 
-`documents`, `settings`, `traffic`, `logbook`, `launchpad` and `scope` have a part each on the bridge, and share `sdk/parts/project.js`, which only passes calls on. Names, arguments and results are the Lua API's (`marasi rig api`), with null for nil and a Uint8Array for bytes; the control API's differ, so `shapes.js` turns its answers into Lua's.
+`documents`, `settings`, `traffic`, `logbook`, `launchpad`, `scope` and `waypoints` have a part each on the bridge (`parts/waypoints.js` resolves targets via `lib/waypoints/endpoint.js`), and share `sdk/parts/project.js`, which only passes calls on. Names, arguments and results are the Lua API's (`marasi rig api`), with null for nil and a Uint8Array for bytes; the control API's differ, so `shapes.js` turns its answers into Lua's.
 
 - **Arguments.** `arguments.js` checks each one before anything is sent. `id` is what keeps an address inside its route. `fields` refuses an unknown field, and leaves out one that is null, as Lua does with nil.
 - **Sending.** `send(mount, method, path, options)` (`request.js`) adds both tokens.

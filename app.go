@@ -464,9 +464,10 @@ func (a *App) SetUnsavedWaypointEdits(ctx context.Context, unsaved bool) {
 
 // confirmLosingWork flushes any windows with pending tool-document saves, then
 // asks once before action discards unsaved Launchpad drafts, Logbook edits,
-// Workshop edits, or tool documents (app_tool_documents.go), or cancels active
-// Armory runs, naming whichever applies. It returns true when there is nothing
-// to lose, or the user goes ahead and any active Armory runs were cancelled.
+// Workshop edits, Waypoints edits, or tool documents (app_tool_documents.go),
+// or cancels active Armory runs, naming whichever applies. It returns true when
+// there is nothing to lose, or the user goes ahead and any active Armory runs
+// were cancelled.
 func (a *App) confirmLosingWork(action string) (bool, error) {
 	if pending := a.work.withPendingToolDocs(); len(pending) > 0 {
 		a.flushToolDocuments(pending)
@@ -566,8 +567,8 @@ func (a *App) confirmArmoryCancelFailed(forceAction, action string, err error) b
 }
 
 // hasWorkToLose reports whether closing Marasi now would discard unsaved
-// Launchpad drafts, Logbook edits or tool documents, or cancel active Armory
-// runs.
+// Launchpad drafts, Logbook edits, Workshop edits, Waypoints edits or tool
+// documents, or cancel active Armory runs.
 func (a *App) hasWorkToLose() bool {
 	return a.work.combined().losesAnything()
 }

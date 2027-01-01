@@ -104,6 +104,48 @@ test("buildPromoteRigPayload detects waypoints:read and waypoints:write from sni
     }).files["manifest.json"],
   );
   assert.deepEqual(hookRead.permissions, ["hooks:write", "network", "waypoints:read"]);
+
+  // Unrelated :add / :update calls on other objects must not grant waypoints:write.
+  const readWithOtherWrites = JSON.parse(
+    buildPromoteRigPayload({
+      name: "Read Waypoints With Header Add",
+      kind: "script",
+      code: [
+        `local dest = marasi:waypoints():resolve("app.internal:443")`,
+        `req:headers():add("X-Dest", dest or "")`,
+        `marasi:state():update("last", dest)`,
+        `return { dest = dest }`,
+      ].join("\n"),
+    }).files["manifest.json"],
+  );
+  assert.ok(readWithOtherWrites.permissions.includes("waypoints:read"));
+  assert.ok(!readWithOtherWrites.permissions.includes("waypoints:write"));
+
+  // Unrelated :list calls on other objects must not grant waypoints:read.
+  const writeWithTrafficList = JSON.parse(
+    buildPromoteRigPayload({
+      name: "Write Waypoints After Traffic List",
+      kind: "script",
+      code: [
+        `local page = marasi:traffic():list({ limit = 5 })`,
+        `marasi:waypoints():set_text("10.0.0.5 app.internal\\n")`,
+        `return { seen = #page.items }`,
+      ].join("\n"),
+    }).files["manifest.json"],
+  );
+  assert.ok(writeWithTrafficList.permissions.includes("waypoints:write"));
+  assert.ok(!writeWithTrafficList.permissions.includes("waypoints:read"));
+
+  // Reference to marasi:waypoints() with no recognized method falls back to waypoints:read.
+  const bareRef = JSON.parse(
+    buildPromoteRigPayload({
+      name: "Bare Waypoint Handle",
+      kind: "script",
+      code: `local wp = marasi:waypoints()\nreturn { ok = wp ~= nil }`,
+    }).files["manifest.json"],
+  );
+  assert.ok(bareRef.permissions.includes("waypoints:read"));
+  assert.ok(!bareRef.permissions.includes("waypoints:write"));
 });
 
 test("defaultSnippetCode provides valid colon-call Marasi Lua starters for script and hook", () => {

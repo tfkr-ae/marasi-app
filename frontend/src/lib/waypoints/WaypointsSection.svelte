@@ -4,7 +4,7 @@
 	// Save (⌘S / Ctrl+S) and Revert, live sync with concurrent-edit protection,
 	// and store-level dirty reporting for unsaved-changes guards.
 	import { onDestroy } from "svelte";
-	import { getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
+	import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleton";
 	import { waypoints, marasiConfig } from "../../stores.js";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import { isSuperseded, serviceErrorMessage } from "../service/errors.js";
@@ -13,12 +13,15 @@
 	import { parseServerWaypointErrors, validateWaypointsText } from "./hosts.js";
 	import {
 		activeWaypointCountLabel,
+		applyDraftEdit,
+		applySaveSuccess,
 		formatWaypointError,
 		isDraftDirty,
 		reconcileWaypointSync,
 	} from "./editorSync.js";
 
 	const toastStore = getToastStore();
+	const modalStore = getModalStore();
 
 	let saving = false;
 	let serverErrors = [];
@@ -56,29 +59,29 @@
 	$: validation = validateWaypointsText(sync.draftText);
 	$: activeErrors = validation.errors.length > 0 ? validation.errors : serverErrors;
 	$: errorLines = activeErrors.map((e) => e.line).filter((n) => n > 0);
-	$: canSave = dirty && validation.valid && !saving;
+	$: canSave = dirty && validation.valid && serverErrors.length === 0 && !saving;
 
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
 	$: saveShortcut = $marasiConfig?.DesktopOS === "darwin" ? "⌘S" : "Ctrl+S";
 
 	function onEditorChange(event) {
-		sync = { ...sync, draftText: event.detail };
+		sync = applyDraftEdit(sync, event.detail, $waypoints.text);
 		if (serverErrors.length > 0) serverErrors = [];
 	}
 
 	async function save() {
 		if (!canSave) return;
+		const submitted = sync.draftText;
 		saving = true;
 		serverErrors = [];
 		try {
-			await waypoints.saveText(sync.draftText);
-			sync = {
-				...sync,
-				draftText: $waypoints.text,
-				syncedSavedText: $waypoints.text,
-				changedElsewhere: false,
-			};
+			await waypoints.saveText(submitted);
+			sync = applySaveSuccess(sync, {
+				submitted,
+				savedText: $waypoints.text,
+				remoteRevision: $waypoints.remoteRevision,
+			});
 			toastDone(toastStore, "Waypoints saved");
 		} catch (err) {
 			if (isSuperseded(err)) return;
@@ -103,7 +106,6 @@
 			changedElsewhere: false,
 		};
 		serverErrors = [];
-		resetKey += 1;
 	}
 
 	function reloadFromRemote() {
@@ -115,7 +117,6 @@
 			changedElsewhere: false,
 		};
 		serverErrors = [];
-		resetKey += 1;
 	}
 
 	/** Discards unsaved edits (used by Settings' navigation guard). */
@@ -131,7 +132,7 @@
 	}
 
 	function onWindowKeydown(event) {
-		if (event.defaultPrevented) return;
+		if (event.defaultPrevented || $modalStore.length > 0) return;
 		if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key?.toLowerCase() === "s") {
 			event.preventDefault();
 			save();
@@ -145,13 +146,13 @@
 
 <svelte:window on:keydown={onWindowKeydown} />
 
-<div class="waypoints-section flex h-full min-h-[22rem] flex-col gap-3" data-testid="waypoints-section">
+<div class="waypoints-section flex min-h-[22rem] flex-1 flex-col gap-3" data-testid="waypoints-section">
 	<div class="waypoints-head flex flex-wrap items-start justify-between gap-3">
 		<div class="min-w-0 flex-1">
 			<h3 class="text-sm font-bold">Waypoints</h3>
 			<p class="mt-0.5 text-xs text-dim-70">
 				Redirect target hosts like <code class="font-mono">/etc/hosts</code>:
-				<code class="font-mono">&lt;override&gt; &lt;hostname&gt; [hostname...]</code>.
+				<code class="font-mono">&lt;override&gt; &lt;hostname&gt; [hostname…]</code>.
 				Optional <code class="font-mono">:port</code>; comments start with <code class="font-mono">#</code>.
 			</p>
 		</div>
@@ -175,7 +176,12 @@
 				on:click={save}
 			>
 				<span>{saving ? "Saving…" : "Save"}</span>
-				<span class="waypoints-shortcut ml-1.5 font-mono text-2xs opacity-80">{saveShortcut}</span>
+				<span
+					class="waypoints-shortcut key-hints ml-1.5 font-mono text-2xs text-dim-80"
+					aria-hidden="true"
+				>
+					{saveShortcut}
+				</span>
 			</button>
 		</div>
 	</div>
@@ -199,7 +205,7 @@
 	{/if}
 
 	<div
-		class="min-h-[14rem] flex-1 overflow-hidden border {activeErrors.length > 0
+		class="waypoints-editor-box min-h-[14rem] flex-1 overflow-hidden border {activeErrors.length > 0
 			? 'border-error-500'
 			: 'border-surface-300 dark:border-surface-600'}"
 	>
@@ -221,14 +227,14 @@
 		{#if activeErrors.length > 0}
 			<ul class="max-h-28 space-y-0.5 overflow-y-auto text-error-600 dark:text-error-400" data-testid="waypoints-errors">
 				{#each activeErrors as err}
-					<li class="font-mono">{formatWaypointError(err)}</li>
+					<li class="font-mono break-words [overflow-wrap:anywhere]">{formatWaypointError(err)}</li>
 				{/each}
 			</ul>
 		{:else}
 			<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-dim-70">
 				<span data-testid="waypoints-count">{activeWaypointCountLabel(validation.items.length)}</span>
 				{#if dirty}
-					<span class="font-medium text-warning-600 dark:text-warning-400" data-testid="waypoints-dirty">
+					<span class="font-medium text-warning-800 dark:text-warning-400" data-testid="waypoints-dirty">
 						· Unsaved changes
 					</span>
 				{/if}
@@ -238,9 +244,15 @@
 </div>
 
 <style>
+	:global(html.mobile .waypoints-shortcut) {
+		display: none;
+	}
 	@media (max-width: 40rem) {
 		:global(html.mobile .waypoints-section) {
-			min-height: 20rem;
+			min-height: 0;
+		}
+		:global(html.mobile .waypoints-editor-box) {
+			min-height: 8rem;
 		}
 		:global(html.mobile .waypoints-head) {
 			flex-direction: column;
@@ -252,9 +264,6 @@
 		:global(html.mobile .waypoints-actions > button) {
 			flex: 1 1 0;
 			min-height: 2.25rem;
-		}
-		:global(html.mobile .waypoints-shortcut) {
-			display: none;
 		}
 	}
 </style>

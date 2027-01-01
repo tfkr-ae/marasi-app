@@ -10,6 +10,8 @@ import {
 } from "./editorExtensions.js";
 import {
   activeWaypointCountLabel,
+  applyDraftEdit,
+  applySaveSuccess,
   formatWaypointError,
   isDraftDirty,
   reconcileWaypointSync,
@@ -111,7 +113,7 @@ test("reconcileWaypointSync updates immediately when clean, and preserves draft 
   assert.equal(dirtyNext.syncedSavedText, "10.0.0.9 api.internal\n");
 });
 
-test("reconcileWaypointSync does not raise changedElsewhere when remote echo arrives mid-save", () => {
+test("reconcileWaypointSync mid-save suppresses banner for own echo but flags conflicting remote write", () => {
   const state = {
     initialized: true,
     draftText: "10.0.0.8 new.internal\n",
@@ -119,14 +121,89 @@ test("reconcileWaypointSync does not raise changedElsewhere when remote echo arr
     lastRemoteRevision: 0,
     changedElsewhere: false,
   };
-  const next = reconcileWaypointSync(state, {
+
+  // Own SSE echo matches draftText -> no Reload banner.
+  const echo = reconcileWaypointSync(state, {
     text: "10.0.0.8 new.internal\n",
     loaded: true,
     remoteRevision: 1,
     saving: true,
   });
-  assert.equal(next.changedElsewhere, false);
-  assert.equal(next.draftText, "10.0.0.8 new.internal\n");
+  assert.equal(echo.changedElsewhere, false);
+  assert.equal(echo.draftText, "10.0.0.8 new.internal\n");
+  assert.equal(echo.lastRemoteRevision, 1);
+
+  // Different remote write while save is in flight -> raise changedElsewhere so conflicts aren't swallowed.
+  const conflict = reconcileWaypointSync(state, {
+    text: "10.0.0.99 other.internal\n",
+    loaded: true,
+    remoteRevision: 1,
+    saving: true,
+  });
+  assert.equal(conflict.changedElsewhere, true);
+  assert.equal(conflict.draftText, "10.0.0.8 new.internal\n");
+  assert.equal(conflict.syncedSavedText, "10.0.0.99 other.internal\n");
+  assert.equal(conflict.lastRemoteRevision, 1);
+});
+
+test("applySaveSuccess preserves newer draft edits typed while save was in flight", () => {
+  const submitted = "10.0.0.8 new.internal\n";
+  const savedText = "10.0.0.8 new.internal\n";
+
+  // Unchanged during save: adopts savedText cleanly.
+  const clean = applySaveSuccess(
+    {
+      initialized: true,
+      draftText: submitted,
+      syncedSavedText: "10.0.0.5 app.internal\n",
+      lastRemoteRevision: 1,
+      changedElsewhere: true,
+    },
+    { submitted, savedText, remoteRevision: 2 },
+  );
+  assert.equal(clean.draftText, savedText);
+  assert.equal(clean.syncedSavedText, savedText);
+  assert.equal(clean.lastRemoteRevision, 2);
+  assert.equal(clean.changedElsewhere, false);
+  assert.equal(isDraftDirty(clean.draftText, savedText), false);
+
+  // User typed more while save was in flight: preserve newer draftText and remain dirty.
+  const newerDraft = `${submitted}10.0.0.9 extra.internal\n`;
+  const continued = applySaveSuccess(
+    {
+      initialized: true,
+      draftText: newerDraft,
+      syncedSavedText: "10.0.0.5 app.internal\n",
+      lastRemoteRevision: 1,
+      changedElsewhere: false,
+    },
+    { submitted, savedText, remoteRevision: 2 },
+  );
+  assert.equal(continued.draftText, newerDraft);
+  assert.equal(continued.syncedSavedText, savedText);
+  assert.equal(continued.lastRemoteRevision, 2);
+  assert.equal(isDraftDirty(continued.draftText, savedText), true);
+});
+
+test("applyDraftEdit clears changedElsewhere once edits bring draft back in sync with saved text", () => {
+  const savedText = "10.0.0.9 api.internal\n";
+  const base = {
+    initialized: true,
+    draftText: "10.0.0.5 app.internal\n",
+    syncedSavedText: savedText,
+    lastRemoteRevision: 2,
+    changedElsewhere: true,
+  };
+
+  // Still diverging -> banner remains.
+  const stillDirty = applyDraftEdit(base, "10.0.0.6 app.internal\n", savedText);
+  assert.equal(stillDirty.draftText, "10.0.0.6 app.internal\n");
+  assert.equal(stillDirty.changedElsewhere, true);
+
+  // Matches savedText (ignoring CRLF vs LF) -> banner clears.
+  const synced = applyDraftEdit(stillDirty, "10.0.0.9 api.internal\r\n", savedText);
+  assert.equal(synced.draftText, "10.0.0.9 api.internal\r\n");
+  assert.equal(synced.changedElsewhere, false);
 });
 
 test("isDraftDirty ignores CRLF vs LF differences and formats counts and errors", () => {

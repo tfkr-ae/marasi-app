@@ -5,11 +5,13 @@
 	import { createEventDispatcher, onDestroy, onMount } from "svelte";
 	import { EditorView } from "@codemirror/view";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
+	import { editorTheme } from "../editorTheme.js";
 	import { editorVim } from "../editorVimApp.js";
 	import { marasiConfig } from "../../stores.js";
 	import {
 		buildWaypointsEditorState,
 		createWaypointsCompartments,
+		errorLineDecorations,
 		waypointsCompartmentValues,
 	} from "./editorExtensions.js";
 
@@ -25,21 +27,25 @@
 	let hostEl;
 	let view = null;
 	const tracked = { resetKey, text: value };
+	let applied = { light: null, vimEnabled: null, errorKey: null };
 	let applyingExternal = false;
 
 	const compartments = createWaypointsCompartments();
 
-	$: values = waypointsCompartmentValues({
-		light: $modeCurrent,
-		vimExtension: $marasiConfig?.VimEnabled ? editorVim() : [],
-		errorLines,
-	});
+	$: light = Boolean($modeCurrent);
+	$: vimEnabled = Boolean($marasiConfig?.VimEnabled);
+	$: errorKey = errorLines.join(",");
 
 	function buildState(text) {
+		applied = { light, vimEnabled, errorKey };
 		return buildWaypointsEditorState({
 			doc: text,
 			compartments,
-			values,
+			values: waypointsCompartmentValues({
+				light,
+				vimExtension: vimEnabled ? editorVim() : [],
+				errorLines,
+			}),
 			onChange: (next) => {
 				if (applyingExternal) return;
 				tracked.text = next;
@@ -77,6 +83,26 @@
 		}
 	}
 
+	function syncCompartments(nextLight, nextVim, nextErrorKey, nextErrorLines) {
+		if (!view) return;
+		const effects = [];
+		if (nextLight !== applied.light) {
+			applied.light = nextLight;
+			effects.push(compartments.theme.reconfigure(editorTheme(nextLight)));
+		}
+		if (nextVim !== applied.vimEnabled) {
+			applied.vimEnabled = nextVim;
+			effects.push(compartments.vim.reconfigure(nextVim ? editorVim() : []));
+		}
+		if (nextErrorKey !== applied.errorKey) {
+			applied.errorKey = nextErrorKey;
+			effects.push(compartments.errors.reconfigure(errorLineDecorations(nextErrorLines)));
+		}
+		if (effects.length > 0) {
+			view.dispatch({ effects });
+		}
+	}
+
 	onMount(() => {
 		tracked.resetKey = resetKey;
 		tracked.text = value;
@@ -92,16 +118,7 @@
 	});
 
 	$: if (view) syncFromProps(resetKey, value);
-
-	$: if (view) {
-		view.dispatch({
-			effects: [
-				compartments.theme.reconfigure(values.theme),
-				compartments.vim.reconfigure(values.vim),
-				compartments.errors.reconfigure(values.errors),
-			],
-		});
-	}
+	$: if (view) syncCompartments(light, vimEnabled, errorKey, errorLines);
 </script>
 
 <div

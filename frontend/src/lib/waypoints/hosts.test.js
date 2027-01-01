@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { parsed } from "../httpHighlight/testParse.js";
+import { hostsLanguage } from "./editorExtensions.js";
 import {
-  hostsLanguage,
   normalizeWaypointText,
   parseServerWaypointErrors,
   validateWaypointsText,
@@ -69,18 +69,32 @@ test("rejects malformed lines with 1-based line numbers", () => {
     "[::1 app.internal",
     "2001:db8::1%eth0 app.internal",
     "10.0.0.5 -bad.internal",
+    "1.2.3.4::1 app.internal",
+    "1.2.3.4:: app.internal",
+    "[1.2.3.4::1]:443 app.internal",
   ].join("\n");
 
   const res = validateWaypointsText(input);
   assert.equal(res.valid, false);
   assert.deepEqual(
     res.errors.map((e) => e.line),
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
   );
   assert.match(res.errors[0].message, /10\.0\.0\.5/);
   assert.match(res.errors[1].message, /scheme/i);
   assert.match(res.errors[4].message, /port/i);
   assert.match(res.errors[5].message, /port/i);
+  assert.match(res.errors[10].message, /IPv6/i);
+  assert.match(res.errors[11].message, /IPv6/i);
+  assert.match(res.errors[12].message, /IPv6/i);
+});
+
+test("accepts valid embedded IPv4 on the right side of IPv6 literals", () => {
+  const res = validateWaypointsText(
+    "::ffff:192.0.2.128 v4mapped.internal\n[::ffff:192.0.2.128]:443 v4mapped-port.internal:443\n",
+  );
+  assert.equal(res.valid, true);
+  assert.deepEqual(res.errors, []);
 });
 
 test("rejects case-insensitive duplicate match keys naming both lines", () => {

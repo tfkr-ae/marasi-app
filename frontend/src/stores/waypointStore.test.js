@@ -35,26 +35,6 @@ function fakeService({ items: initialItems = [], text: initialText = "" } = {}) 
       }
       return snapshot();
     },
-    post: async (path, body) => {
-      calls.push(["POST", path, body]);
-      const known = items.some((item) => item.hostname === body.hostname);
-      if (path === "/waypoint") {
-        if (known) throw serviceError({ method: "POST", path, status: 409, body: { error: "waypoint_already_exists" } });
-        items.push({ ...body });
-      } else if (path === "/waypoint/update") {
-        items = items.map((item) => (item.hostname === body.hostname ? { ...body } : item));
-      } else {
-        throw serviceError({ method: "POST", path, status: 404, body: null, text: "404 page not found" });
-      }
-      text = items.map((i) => `${i.override} ${i.hostname}`).join("\n");
-      return snapshot();
-    },
-    del: async (path, body) => {
-      calls.push(["DELETE", path, body]);
-      items = items.filter((item) => item.hostname !== body.hostname);
-      text = items.map((i) => `${i.override} ${i.hostname}`).join("\n");
-      return snapshot();
-    },
   };
 }
 
@@ -212,15 +192,4 @@ test("a saveText superseded by clear does not overwrite the next project's state
   finishPut({ items: [{ hostname: "a.test", override: "10.0.0.1" }], text: "10.0.0.1 a.test" });
   await pending;
   assert.equal(get(store).text, "127.0.0.1 b.test");
-});
-
-test("saving a new waypoint adds it and updates existing ones via single-entry routes", async () => {
-  const client = fakeService();
-  const store = createWaypointStore(client);
-  await store.save("a.test:443", "127.0.0.1:8443");
-  assert.deepEqual(get(store).items, [{ hostname: "a.test:443", override: "127.0.0.1:8443" }]);
-  await store.save("a.test:443", "127.0.0.1:9443");
-  assert.deepEqual(get(store).items, [{ hostname: "a.test:443", override: "127.0.0.1:9443" }]);
-  await store.remove("a.test:443");
-  assert.deepEqual(get(store).items, []);
 });

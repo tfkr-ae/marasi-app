@@ -220,6 +220,14 @@
 
 	beforeNavigate(({ cancel, to }) => {
 		if (!get(waypoints).dirty) return;
+		if (to?.url?.pathname === "/settings") {
+			const targetSection =
+				settingsSection(
+					to.url.searchParams.get("section"),
+					sections.map((entry) => entry.id),
+				) ?? section;
+			if (targetSection === "waypoints") return;
+		}
 		cancel();
 		if (!to) return;
 		confirmLeaveWaypoints().then((ok) => {
@@ -289,7 +297,9 @@
 		section = id;
 		listing = false;
 		opened = true;
-		goto(`?section=${id}`, { replaceState: true, noScroll: true, keepFocus: true });
+		if ($page.url.searchParams.get("section") !== id) {
+			goto(`?section=${id}`, { replaceState: true, noScroll: true, keepFocus: true });
+		}
 	}
 
 	let selectedOS = "";
@@ -898,10 +908,12 @@
 		<section
 			bind:this={sectionEl}
 			class="settings-section min-w-0 flex-1 overflow-y-auto px-6 py-4"
+			class:flex={section === "waypoints"}
+			class:flex-col={section === "waypoints"}
 			inert={($phoneWidth && listing) || undefined}
 			on:scroll={() => rememberSettings({ sectionScroll: sectionEl.scrollTop })}
 		>
-			<button type="button" class="settings-back mb-2 items-center gap-1 text-sm text-primary-500" on:click={back}>
+			<button type="button" class="settings-back mb-2 shrink-0 items-center gap-1 text-sm text-primary-500" on:click={back}>
 				<ChevronLeft size={16} />{sectionBackTo ?? "Settings"}
 			</button>
 			{#if section === "appearance"}
