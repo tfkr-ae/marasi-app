@@ -209,7 +209,7 @@ test("indexCutLabel names the cut bodies, or one side's", () => {
   assert.equal(indexCutLabel(undefined), "");
 });
 
-test("badges mark the WebSocket upgrade, launchpads, Armory, interception, edits, notes and host overrides", () => {
+test("badges mark the WebSocket upgrade, launchpads, Armory, interception, edits, notes and waypoints", () => {
   const row = {
     StatusCode: 101,
     Metadata: {
@@ -224,7 +224,8 @@ test("badges mark the WebSocket upgrade, launchpads, Armory, interception, edits
       override_host: "example.test",
     },
   };
-  assert.deepEqual(keys(rowBadges(row)), [
+  const badges = rowBadges(row);
+  assert.deepEqual(keys(badges), [
     "websocket",
     "launchpad",
     "armory",
@@ -234,7 +235,8 @@ test("badges mark the WebSocket upgrade, launchpads, Armory, interception, edits
     "note",
     "override-host",
   ]);
-  for (const badge of rowBadges(row)) assert.ok(badge.label, `${badge.key} has a label`);
+  for (const badge of badges) assert.ok(badge.label, `${badge.key} has a label`);
+  assert.equal(badges.find((b) => b.key === "override-host")?.label, "Waypoint: example.test");
 });
 
 const streamedBadge = (streamed) => rowBadges({ Metadata: {}, Streamed: streamed }).find((b) => b.key === "streamed");

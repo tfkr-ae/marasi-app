@@ -69,14 +69,16 @@ func callingWindow(ctx context.Context) uint {
 }
 
 // windowWork is what one window holds that would be lost: its dirty Launchpad
-// drafts, whether the Logbook has unsaved edits, its dirty Workshop rigs, its
-// tool pages' unsaved documents by kind ("drawing", "recipe") plus whether the
-// window is in legacy in-memory fallback mode or has pending saves to flush,
-// and the Armory runs it shows as active.
+// drafts, whether the Logbook has unsaved edits, its dirty Workshop rigs,
+// whether Settings → Waypoints has unsaved edits, its tool pages' unsaved
+// documents by kind ("drawing", "recipe") plus whether the window is in legacy
+// in-memory fallback mode or has pending saves to flush, and the Armory runs
+// it shows as active.
 type windowWork struct {
 	drafts           int
 	logbookEdits     bool
 	workshopEdits    int
+	waypointEdits    bool
 	toolDocs         map[string]int
 	toolDocsMemory   map[string]int
 	toolDocsInMemory bool
@@ -126,6 +128,7 @@ func (w *windowsWork) combined() windowWork {
 		total.drafts += max(work.drafts, 0)
 		total.logbookEdits = total.logbookEdits || work.logbookEdits
 		total.workshopEdits += max(work.workshopEdits, 0)
+		total.waypointEdits = total.waypointEdits || work.waypointEdits
 		if work.toolDocsInMemory {
 			for kind, count := range work.toolDocs {
 				total.toolDocsMemory[kind] += count
@@ -144,6 +147,7 @@ func (w *windowsWork) combined() windowWork {
 // losesAnything reports whether work holds anything to lose or flush.
 func (work windowWork) losesAnything() bool {
 	return work.drafts > 0 || work.logbookEdits || work.workshopEdits > 0 ||
+		work.waypointEdits ||
 		len(work.toolDocs) > 0 || len(work.toolDocsMemory) > 0 ||
 		work.toolDocsPending || work.armoryRuns > 0
 }

@@ -454,6 +454,14 @@ func (a *App) SetUnsavedWorkshopEdits(ctx context.Context, count int) {
 	a.work.report(callingWindow(ctx), func(work *windowWork) { work.workshopEdits = count })
 }
 
+// SetUnsavedWaypointEdits records whether Settings → Waypoints holds unsaved
+// edits in the calling window. The frontend calls it whenever that changes, so
+// quitting, closing the window, switching the project or following another
+// client's switch can warn before the edits are discarded.
+func (a *App) SetUnsavedWaypointEdits(ctx context.Context, unsaved bool) {
+	a.work.report(callingWindow(ctx), func(work *windowWork) { work.waypointEdits = unsaved })
+}
+
 // confirmLosingWork flushes any windows with pending tool-document saves, then
 // asks once before action discards unsaved Launchpad drafts, Logbook edits,
 // Workshop edits, or tool documents (app_tool_documents.go), or cancels active
@@ -524,6 +532,9 @@ func (a *App) askLosingWork(prompt lossPrompt, work windowWork, runsIn []uint) (
 	}
 	if workshop := workshopEditsMessage(work.workshopEdits); workshop != "" {
 		losses = append(losses, workshop+" "+prompt.action+" will discard them.")
+	}
+	if work.waypointEdits {
+		losses = append(losses, "Waypoints has unsaved edits. "+prompt.action+" will discard them.")
 	}
 	if docs := toolDocumentsMessage(work.toolDocs, work.toolDocsMemory, work.toolDocsPending, prompt.action); docs != "" {
 		losses = append(losses, docs)

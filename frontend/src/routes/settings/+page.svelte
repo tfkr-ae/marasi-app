@@ -46,13 +46,14 @@
 	import RigTrustSection from "../../lib/extensions/RigTrustSection.svelte";
 	import MachineLimitsSection from "../../lib/components/MachineLimitsSection.svelte";
 	import ProtoSchemasSection from "../../lib/protoSchemas/ProtoSchemasSection.svelte";
+	import WaypointsSection from "../../lib/waypoints/WaypointsSection.svelte";
 	import { page } from "$app/stores";
 	import { wrapStartsOn } from "../../lib/lineWrap.js";
 	import { setLightMode } from "../../lib/lightMode.js";
 	import { TEXT_SIZES } from "../../lib/textSize.js";
 	import { WINDOW_TABS, windowTabsFrom, windowTabsShown } from "../../lib/windowTabs.js";
 	import { setTextSize, textSize } from "../../stores/textSizeStore.js";
-	import { goto } from "$app/navigation";
+	import { beforeNavigate, goto } from "$app/navigation";
 	import {
 		channelSwitchNotice,
 		showsUpdateIndicator,
@@ -67,14 +68,13 @@
 	} from "../../stores/updateStore";
 	import { chromeError } from "../../lib/globalActions.js";
 	import { toastDone, toastError } from "../../lib/toasts.js";
-	import { confirmModal } from "../../lib/modals.js";
+	import { askModal, confirmModal } from "../../lib/modals.js";
 	import { neutralVariant, primaryVariant } from "../../lib/launchpad/format.js";
 	import { connectionStore } from "../../stores/connectionStore.js";
 	import { IOS_ONLY_SECTIONS, MOBILE_HIDDEN_SECTIONS, mobile, mobileCheck, phoneWidth, platform, windowsShown } from "../../lib/platform.js";
 	import { swipePanes } from "../../lib/paneSwipe.js";
 	import { followChromeConfig } from "../../lib/chromeConfigEvents.js";
 	import { service } from "../../lib/service/index.js";
-	import { isSuperseded } from "../../lib/service/errors.js";
 	import { get } from "svelte/store";
 	import {
 		highlightPalette,
@@ -124,7 +124,7 @@
 		{ id: "appearance", name: "Appearance", hint: "Text size, theme and app rail", icon: Palette },
 		{ id: "editing", name: "Keyboard & Editor", hint: "Shortcuts, Vim, syntax", icon: Keyboard },
 		{ id: "listener", name: "Listener", hint: "Default interface and port", icon: Globe },
-		{ id: "waypoints", name: "Waypoints", hint: "Host overrides", icon: Replace },
+		{ id: "waypoints", name: "Waypoints", hint: "Redirect hosts like /etc/hosts", icon: Replace },
 		{ id: "scope", name: "Scope", hint: "Global rules for every project", icon: Compass },
 		{ id: "browser", name: "Browser", hint: "Chrome paths and profiles", icon: Chrome },
 		{ id: "upstream", name: "Upstream Proxy", hint: "Route traffic through a proxy", icon: Network },
@@ -180,6 +180,8 @@
 	// that goes (ProtoSchemasSection's add pane and detail).
 	let sectionNav = null;
 	let sectionBackTo = null;
+	let waypointsSection = null;
+	let confirmingWaypointsLeave = false;
 	// The scrolling sections list and section, whose scroll is remembered.
 	let navEl;
 	let sectionEl;
@@ -195,8 +197,41 @@
 		if (navEl) navEl.scrollTop = recalled.listScroll;
 		if (sectionEl) sectionEl.scrollTop = recalled.sectionScroll;
 	});
+
+	async function confirmLeaveWaypoints() {
+		if (!get(waypoints).dirty) return true;
+		if (confirmingWaypointsLeave) return false;
+		confirmingWaypointsLeave = true;
+		try {
+			const discard = await askModal(modalStore, {
+				title: "Discard unsaved Waypoints?",
+				body: "Your Waypoints edits have not been saved and are not active yet.",
+				buttonTextConfirm: "Discard",
+				buttonTextCancel: "Keep editing",
+			});
+			if (!discard) return false;
+			waypointsSection?.discardEdits?.();
+			waypoints.setDirty(false);
+			return true;
+		} finally {
+			confirmingWaypointsLeave = false;
+		}
+	}
+
+	beforeNavigate(({ cancel, to }) => {
+		if (!get(waypoints).dirty) return;
+		cancel();
+		if (!to) return;
+		confirmLeaveWaypoints().then((ok) => {
+			if (ok) goto(to.url);
+		});
+	});
+
 	// Back, at phone width: one level up inside the section, else to the list.
-	function back() {
+	async function back() {
+		if (section === "waypoints" && !listing && get(waypoints).dirty) {
+			if (!(await confirmLeaveWaypoints())) return;
+		}
 		if (!sectionNav?.back()) listing = true;
 	}
 	// At phone width the list and the open section sit side by side on a
@@ -221,8 +256,14 @@
 	);
 	let openedHref = null;
 	$: if (requested && $page.url.href !== openedHref) openRequested(requested, $page.url.href);
-	function openRequested(id, href) {
+	async function openRequested(id, href) {
 		openedHref = href;
+		if (id !== section && section === "waypoints" && get(waypoints).dirty) {
+			if (!(await confirmLeaveWaypoints())) {
+				goto(`?section=${section}`, { replaceState: true, noScroll: true, keepFocus: true });
+				return;
+			}
+		}
 		if (id !== section) {
 			protoSchemaOpen = null;
 			protoSchemaAdding = false;
@@ -233,7 +274,10 @@
 		listing = false;
 		opened = true;
 	}
-	function selectSection(id) {
+	async function selectSection(id) {
+		if (id !== section && section === "waypoints" && get(waypoints).dirty) {
+			if (!(await confirmLeaveWaypoints())) return;
+		}
 		// Reopening the section last opened from the phone's list keeps it as
 		// it was; anything else starts the section afresh.
 		if (id !== section || !($phoneWidth && listing)) {
@@ -248,9 +292,6 @@
 		goto(`?section=${id}`, { replaceState: true, noScroll: true, keepFocus: true });
 	}
 
-	let targetHost = "";
-	let override = "";
-	let selected = "";
 	let selectedOS = "";
 	let selectedPath = "";
 	let selectedProfile = "";
@@ -346,26 +387,6 @@
 			})
 			.catch(flagSaveFailed);
 	}
-	// Saving adds the waypoint, or updates the one the project has for the host.
-	function saveWaypoint() {
-		waypoints
-			.save(targetHost, override)
-			.then(() => {
-				targetHost = "";
-				override = "";
-				selected = "";
-			})
-			.catch(waypointFailed("Waypoint not saved"));
-	}
-	function deleteWaypoint(host) {
-		waypoints.remove(host).catch(waypointFailed("Waypoint not deleted"));
-	}
-	const waypointFailed = (message) => (err) => {
-		// A connection switch stopped it: nothing to report.
-		if (isSuperseded(err)) return;
-		console.error(`${message}:`, err);
-		toastError(toastStore, message);
-	};
 	function addChromePath() {
 		AddChromePath(selectedPath, selectedOS)
 			.then((paths) => {
@@ -1308,80 +1329,7 @@
 					</div>
 				</div>
 			{:else if section === "waypoints"}
-				<h3 class="text-sm font-bold">Waypoints</h3>
-				<p class="mb-4 text-xs opacity-70">Send traffic for a host to a different host:port.</p>
-				<div class="table-container">
-					<table class="table table-dense">
-						<thead>
-							<tr>
-								<th class="w-[40%]">Host</th>
-								<th class="w-[40%]">Override</th>
-								<th class="w-[20%]"></th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each Object.keys($waypoints) as host}
-								<tr class="[&>td]:!align-middle">
-									<td class="font-mono">{host}</td>
-									<td class="font-mono">{$waypoints[host]}</td>
-									<td class="text-center">
-										<div class="flex items-center justify-center space-x-2">
-											<button
-												type="button"
-												class={iconButton}
-												title="Edit"
-												on:click={() => {
-													selected = host;
-													targetHost = host;
-													override = $waypoints[host];
-												}}><Pencil size={15} /></button
-											>
-											<button
-												type="button"
-												class={iconButton}
-												title="Delete"
-												on:click={() => deleteWaypoint(host)}><X size={15} /></button
-											>
-										</div>
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-						<tfoot>
-							<tr>
-								<td>
-									<input
-										type="text"
-										placeholder="Enter host (host:port)"
-										class={tableField}
-										bind:value={targetHost}
-									/>
-								</td>
-								<td>
-									<input
-										type="text"
-										placeholder="Enter override (host:port)"
-										class={tableField}
-										bind:value={override}
-									/>
-								</td>
-								<td>
-									<button
-										type="button"
-										class="btn btn-sm w-full {primary}"
-										disabled={targetHost === "" ||
-											override === "" ||
-											(targetHost in $waypoints && selected !== targetHost)}
-										on:click={saveWaypoint}
-										>{selected === targetHost && targetHost !== ""
-											? "Update Waypoint"
-											: "Add Waypoint"}</button
-									>
-								</td>
-							</tr>
-						</tfoot>
-					</table>
-				</div>
+				<WaypointsSection bind:this={waypointsSection} />
 			{:else if section === "scope"}
 				<GlobalScopeSection />
 			{:else if section === "content-types"}
