@@ -147,7 +147,7 @@ Tree, prompts and dock:
 ```json
 {"name":"tree","steps":[
  {"text":"Show 4 more"},{"waitNoText":"earlier entries"},
- {"click":"button[aria-label=\"Group by status\"]"},{"waitSelector":".lp-group"},
+ {"click":".lp-group-trigger"},{"click":".dock-tool-option","hasText":"Status"},{"key":"escape"},{"waitSelector":".lp-group"},
  {"click":".lp-group","hasText":"200"},
  {"click":"input[aria-label=\"Search launchpads\"]"},{"insert":"replay-1"},{"key":"escape"},
  {"click":".lp-entry","hasText":"/replay-13"},{"waitText":"Discard the draft?"},{"text":"Confirm"},

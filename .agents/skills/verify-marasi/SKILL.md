@@ -13,7 +13,7 @@ Marasi is a Wails v3 desktop app that works against a Marasi service instance th
 .agents/skills/verify-marasi/scripts/build.sh
 ```
 
-It runs `wails3 task build:server DEV=true` (frontend, bindings, then `go build -tags server`) and writes `bin/marasi-app-server`. It takes about 40 s. Run the repository's `scripts/bootstrap.sh` (not a file of this skill's `scripts/`) first in a fresh worktree; on Linux it needs no GTK4 or WebKitGTK 6.0 development packages: when the `wails3` on PATH is missing or not the version `go.mod` pins, it installs that version with `-tags purego`. Rebuild after every Go or frontend change: launch and doctor refuse a build that is missing, built without `-tags server`, or older than any non-test `.go`, `go.mod`, `go.sum`, or `frontend/src`/`frontend/static` file, and name the file. Nothing reloads the running app when source changes. The build task runs `npm install`, which with npm 11.21 rewrites `frontend/package-lock.json` (it drops svelte-check's optional `picomatch` entry); restore it with `git checkout frontend/package-lock.json` after building, never commit it: d0668e2 did, and `npm ci` then failed until 3981254.
+It runs `wails3 task build:server DEV=true` (frontend, bindings, then `go build -tags server`) and writes `bin/marasi-app-server`. It takes about 40 s. The first build in a fresh worktree can fail in `go mod tidy` with `no matching versions` for a `frontend/static/tools/cyberchef.tmp-…` package, because `build:cyberchef` copies into the module while tidy scans it; run `build.sh` again. Run the repository's `scripts/bootstrap.sh` (not a file of this skill's `scripts/`) first in a fresh worktree; on Linux it needs no GTK4 or WebKitGTK 6.0 development packages: when the `wails3` on PATH is missing or not the version `go.mod` pins, it installs that version with `-tags purego`. Rebuild after every Go or frontend change: launch and doctor refuse a build that is missing, built without `-tags server`, or older than any non-test `.go`, `go.mod`, `go.sum`, or `frontend/src`/`frontend/static` file, and name the file. Nothing reloads the running app when source changes. The build task runs `npm install`, which with npm 11.21 rewrites `frontend/package-lock.json` (it drops svelte-check's optional `picomatch` entry); restore it with `git checkout frontend/package-lock.json` after building, never commit it: d0668e2 did, and `npm ci` then failed until 3981254.
 
 ## The Marasi service
 
@@ -91,6 +91,7 @@ Use the executable driver with one mapped route:
 .agents/skills/verify-marasi/scripts/drive.sh armory
 .agents/skills/verify-marasi/scripts/drive.sh logbook
 .agents/skills/verify-marasi/scripts/drive.sh extensions
+.agents/skills/verify-marasi/scripts/drive.sh workshop
 .agents/skills/verify-marasi/scripts/drive.sh cyberchef
 .agents/skills/verify-marasi/scripts/drive.sh excalidraw
 .agents/skills/verify-marasi/scripts/drive.sh settings
@@ -193,4 +194,4 @@ All scripts under `scripts/` are executable and derive the repository root from 
 
 `bench-seed.sh` and `bench-ledger.sh` benchmark the Ledger against its performance budget; see `features/ledger/performance.md`. The benchmark reloads the page, so run `restart.sh` before driving again.
 
-Read `features/README.md` before choosing proof coverage, then the feature file for your change. `features/ledger.md` and `features/launchpad.md` are indexes: read the index, its `getting-there.md`, and only the parts your change touches, not the whole folder. For extensions, `push --watch`, a shared project, a second client or the phone layout without a changed build, read [features/extensions.md](features/extensions.md). A check of one easy route does not cover the other mapped entry points.
+Read `features/README.md` before choosing proof coverage, then the feature file for your change. `features/ledger.md` and `features/launchpad.md` are indexes: read the index, its `getting-there.md`, and only the parts your change touches, not the whole folder. For rigs, `push --watch`, a shared project, a second client or the phone layout without a changed build, read [features/extensions.md](features/extensions.md). A check of one easy route does not cover the other mapped entry points.

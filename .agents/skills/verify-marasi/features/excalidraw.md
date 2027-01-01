@@ -13,10 +13,10 @@ The pin's contract (offline mount and fonts, theme, ⌘K and ⌘/ on the canvas,
 ## How to get to it (user POV)
 
 - **Rail**: the item titled `Excalidraw`. `drive.sh excalidraw` proves the route (`/excalidraw`, text `Drawing 1`).
-- **Go to**: `⌘⌥⇧2`, or `⌘K`, `⌥G`, `Excalidraw`. `drive.sh dashboard compare "Excalidraw" "cmd+alt+shift+2"` proves both.
+- **Go to**: `⌘⌥⇧3`, or `⌘K`, `⌥G`, `Excalidraw`. `drive.sh dashboard compare "Excalidraw" "cmd+alt+shift+3"` proves both.
 - **Bottom bar More**: phone layouts only; Excalidraw shows on every layout. Check it on an iOS simulator or Android emulator (README, out of scope here).
 - **⌘K actions**: context `excalidraw` in `frontend/src/lib/keybindings/catalog.js` (New `⌘N`, Switch `⌘O`, Rename `⌘⇧R`, Duplicate `⌘⇧C`, Delete `⌘⇧D`, Insert… `⌘I`, Attach… `⌘⇧A`, Excalidraw Shortcuts `⌘/`).
-- **Add to Drawing**: `⌘⌥G` (`global.add-to-drawing`) with a Ledger pair open, the Ledger drawer rail's `Add to Drawing` button, or the row menu's and Launchpad entry menu's `Add to Drawing` submenu (`New drawing`, then every drawing, the open one marked `open`). The shortcut and rail add the pair to the last-opened drawing, the submenu to the one picked; each toasts `Added #N to <drawing>` with `Open`, which opens that drawing.
+- **Add to Drawing**: `⌘⌥G` (`global.add-to-drawing`) with a Ledger pair open, the Ledger drawer rail's `Add to Drawing` button, or the row menu's, Launchpad entry menu's and Logbook linked pair menu's `Add to Drawing` submenu (`New drawing`, then every drawing, the open one marked `open`). The shortcut and rail add the pair to the last-opened drawing, the submenu to the one picked; each toasts `Added #N to <drawing>` with `Open`, which opens that drawing.
 
 The page is the tab strip, `Insert` (`[data-testid=excalidraw-insert]`, `aria-pressed`), `Attach…` (`[data-testid=excalidraw-attach]`), and the canvas `.excalidraw canvas.interactive`. Cards are `[data-testid=card]` with `data-kind` (`pair`, `finding`, `testCase`), `data-suggested` while an arrow would bind, and `data-deleted` once the source is gone.
 
