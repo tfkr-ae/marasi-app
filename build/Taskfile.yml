@@ -63,7 +63,12 @@ tasks:
     summary: Build CyberChef from its pinned tag into frontend/static/tools/cyberchef
     # Served from the app's origin, never committed (frontend/cyberchef/build.js).
     # It skips the build when the output matches the pin.
+    # Wait for go:mod:tidy (run: once) so CyberChef's staging copy and rename
+    # under frontend/static/tools/ never race with `go mod tidy` walking the
+    # module tree in parallel.
     run: once
+    deps:
+      - task: go:mod:tidy
     cmds:
       - node frontend/cyberchef/build.js
 
