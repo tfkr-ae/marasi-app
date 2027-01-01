@@ -149,7 +149,9 @@ export function createArmoryApi(client) {
     },
     // Refuses a run that can't start, and answers its scope (toRunScope),
     // which can take Marasi a second for a large run; `signal` stops it.
-    async ValidateArmoryRun(rawTemplate, attackType, useHTTPS, wordlists, maxConcurrent, { signal } = {}) {
+    // Message-form templates carry their `framing` ("grpc", "grpc-web" or
+    // "connect"); it is omitted when empty so raw templates stay unchanged.
+    async ValidateArmoryRun(rawTemplate, attackType, useHTTPS, wordlists, maxConcurrent, { signal, framing = "" } = {}) {
       const body = {
         raw_template: rawTemplate,
         attack_type: attackType,
@@ -157,6 +159,7 @@ export function createArmoryApi(client) {
         wordlists,
         max_concurrent: maxConcurrent,
       };
+      if (framing) body.framing = framing;
       const answer = await client.post("/armory/run/validate", body, undefined, { signal });
       return toRunScope(answer?.scope);
     },

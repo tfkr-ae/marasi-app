@@ -591,6 +591,43 @@ test("a new run's scope is asked about before anything is saved or created", asy
   assert.deepEqual(asked, [OUT_READ]);
   assert.deepEqual(client.calls.map((call) => call.path), ["/armory/run/validate"]);
   assert.equal(client.calls[0].body.use_https, false);
+  assert.equal("framing" in client.calls[0].body, false);
+});
+
+test("validating a run sends framing for message-form templates and omits it when empty", async () => {
+  const client = fakeServiceClient({ "POST /armory/run/validate": { status: "ok", scope: OUT } });
+  const signals = [];
+  const post = client.post;
+  client.post = (path, body, query, options) => {
+    signals.push(options?.signal);
+    return post(path, body, query, options);
+  };
+  const armory = createArmoryStore(createArmoryApi(client));
+  const base = {
+    rawTemplate: 'POST /test.Echo/Say HTTP/2\r\n:authority: example.com\r\n\r\n--- message ---\n1:LEN {"@@a@@"}\n',
+    attackType: "harpoon",
+    useHTTPS: true,
+    wordlists: ["w"],
+    maxConcurrent: 4,
+  };
+
+  for (const framing of ["grpc", "grpc-web", "connect"]) {
+    const controller = new AbortController();
+    await armory.validateRun({ ...base, framing }, { signal: controller.signal });
+    const call = client.calls.at(-1);
+    assert.equal(call.path, "/armory/run/validate");
+    assert.equal(call.body.framing, framing);
+    assert.equal(signals.at(-1), controller.signal);
+  }
+
+  for (const runSettings of [base, { ...base, framing: "" }]) {
+    await armory.validateRun(runSettings);
+    const call = client.calls.at(-1);
+    assert.equal("framing" in call.body, false);
+  }
+
+  await armory.launchRun({ templateId: T1, ...base, framing: "grpc" }, { start: true, confirmScope: async () => false });
+  assert.equal(client.calls.at(-1).body.framing, "grpc");
 });
 
 test("a draft run starts once its own scope is confirmed, and unasked on a Marasi without the route", async () => {
