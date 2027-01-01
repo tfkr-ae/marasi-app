@@ -303,3 +303,16 @@ test("Waypoint save: a switch while the add is refused updates nothing on B", as
   assert.deepEqual(service.onA(), ["POST /waypoint"]);
   assert.deepEqual(service.onB(), []);
 });
+
+test("Waypoint saveText: a switch mid-PUT stops with superseded and sends nothing to B", async () => {
+  const service = switchingService({
+    "PUT /waypoint/text": { items: [{ hostname: "x.test", override: "127.0.0.1" }], text: "127.0.0.1 x.test" },
+  });
+  const waypoints = createWaypointStore(service.client);
+  service.switchWhen("PUT /waypoint/text");
+
+  await assert.rejects(waypoints.saveText("127.0.0.1 x.test"), isSuperseded);
+
+  assert.deepEqual(service.onA(), ["PUT /waypoint/text"]);
+  assert.deepEqual(service.onB(), []);
+});
