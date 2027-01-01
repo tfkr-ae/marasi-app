@@ -30,6 +30,9 @@ func (a *App) useDesktopRuntime() {
 			CanCreateDirectories: options.Folder,
 		}).PromptForSingleSelection())
 	}
+	if serverBuild {
+		a.openFileDialog = serverOpenFileDialog
+	}
 	a.saveFileDialog = func(options saveDialogOptions) (string, error) {
 		return fileDialogResult(a.wails.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
 			Title:     options.Title,

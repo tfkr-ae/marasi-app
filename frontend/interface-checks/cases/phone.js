@@ -119,23 +119,37 @@ export default async function (t, report) {
     await t.until("the Extensions page", async () => (await where()) === "/extensions");
   });
 
-  await report.check("Back closes the menu, then leaves the interface", async () => {
+  await report.check("Back closes the menu, asks on_back, and times out if hung", async () => {
     const back = () => page.evaluate("window.marasiBack()");
     await more();
     await t.click(".bottom-bar-sheet button", "Rigging");
     await openExample();
+    // Set rig to intercept Back and stay on the page.
+    await inside(`(window.backSteps = 0, window.backMode = "stay")`);
     await swipeDown();
     await t.shows("dialog[open] button", "Reload Interface");
+    // Menu closes BEFORE rig's on_back runs.
     assert.equal(await back(), true);
     await t.gone("dialog[open]");
+    assert.equal(await inside("window.backSteps"), 0);
+    // Next Back goes to the rig, which handles it and stays on the page.
+    assert.equal(await back(), true);
+    await t.until("the rig handled Back", async () => (await inside("window.backSteps")) === 1);
+    assert.match(await where(), /^\/extension\//);
     // One finger scrolls it again.
     await touchable();
     const { left, top } = await frame();
     await t.touch([500, 400, 300, 200].map((y) => [left + 200, top + y]));
     await t.until("it to scroll", () => inside(`document.querySelector("main").scrollTop > 0`));
-    assert.match(await where(), /^\/extension\//);
+    // When on_back returns false, Back leaves the interface.
+    await inside(`(window.backMode = "pass")`);
     assert.equal(await back(), true);
     await t.until("the page before", async () => (await where()) === "/extensions");
+    // A hung on_back handler cannot trap Back: bounded timeout still leaves.
+    await openExample();
+    await inside(`(window.backMode = "hang")`);
+    assert.equal(await back(), true);
+    await t.until("timeout leaves the hung rig", async () => (await where()) === "/extensions");
     // Its own history is not the app's.
     await more();
     await t.click(".bottom-bar-sheet button", "Wander");

@@ -15,6 +15,7 @@ const THEME = { mode: "light", text_scale: 1, highlights: {}, compact: false };
 
 const NO_TOUCH = { mobile: readable(false), openMenu: () => {} };
 const NO_SHORTCUTS = { keys: readable({ anywhere: [], outside_fields: [] }), press: () => false };
+const NO_BACK = { register: () => () => {} };
 
 /** The extension the kit opens. */
 export const ID = "archive";
@@ -164,7 +165,7 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
     const { port1, port2 } = new MessageChannel();
     const bridge = openBridge(port1, {
       extension: { id: ID, digest: summary.digest },
-      app: { extensions, api, service, stores, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), shortcuts: NO_SHORTCUTS, touch: NO_TOUCH, ...app },
+      app: { extensions, api, service, stores, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), shortcuts: NO_SHORTCUTS, touch: NO_TOUCH, back: NO_BACK, ...app },
       isShown,
       wasUsed,
       isFocused,

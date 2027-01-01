@@ -193,12 +193,78 @@ declare namespace Marasi {
     copy(text: string): Promise<void>;
     /** Asks where to save a file. Works only straight after a click or key press. False when cancelled. */
     save_file(name: string, data: Bytes): Promise<boolean>;
+    /** Asks the researcher to pick a local file. Works only straight after a click or key press. Null when cancelled. */
+    open_file(options?: OpenFileOptions): Promise<OpenedFile | null>;
+    /** Shows a native confirmation modal prefixed with the rig's name. Works only straight after a click or key press. */
+    confirm(options: ConfirmOptions): Promise<boolean>;
+    /** Intercepts mobile Back (Android Back) while this interface is visible. Return `true` to stay on the page. */
+    on_back(handler: () => boolean | Promise<boolean>): Unsubscribe;
+    /** Prettifies an HTTP message or code body off-thread using Marasi App's formatters. */
+    prettify(text: string, options?: PrettifyOptions): Promise<PrettifyResult>;
+    /** Creates a CodeMirror 6 editor with HTTP/code highlighting, theme sync, and in-editor find. Requires `"editor": true` in manifest.json. */
+    create_editor(container: HTMLElement, config?: EditorConfig): EditorHandle;
+    /** Creates a side-by-side or unified diff viewer. Requires `"editor": true` in manifest.json. */
+    create_diff(container: HTMLElement, config: DiffConfig): DiffHandle;
     /** The app's look now. The SDK's styles follow it by themselves. */
     readonly theme: Theme;
     on_theme(callback: (theme: Theme) => void): Unsubscribe;
   }
   type ToastKind = "neutral" | "success" | "warning" | "error";
   type Target = { type: "pair" | "finding" | "test_case" | "launchpad"; id: ID } | { type: "query"; query: string };
+  interface OpenFileOptions {
+    /** Preferred file extensions, such as `[".json", ".pem"]`. */
+    accept?: string[];
+    /** Maximum file size in bytes (default 5 MiB, ceiling 20 MiB). */
+    max_bytes?: number;
+  }
+  interface OpenedFile {
+    name: string;
+    data: Uint8Array;
+  }
+  interface ConfirmOptions {
+    title: string;
+    message: string;
+    confirm_label?: string;
+    cancel_label?: string;
+    destructive?: boolean;
+  }
+  type PrettifyKind = "http-request" | "http-response" | "json" | "html" | "js" | "css" | "xml" | "lua";
+  interface PrettifyOptions {
+    kind?: PrettifyKind;
+  }
+  interface PrettifyResult {
+    text: string;
+    changed: boolean;
+  }
+  type EditorLang = "http-request" | "http-response" | "json" | "html" | "js" | "css" | "xml" | "plain";
+  interface EditorConfig {
+    value?: string;
+    lang?: EditorLang;
+    readonly?: boolean;
+    wrap?: boolean;
+    on_change?: (value: string) => void;
+  }
+  interface EditorHandle {
+    get_value(): string;
+    set_value(value: string): void;
+    set_lang(lang: EditorLang): void;
+    set_readonly(readonly: boolean): void;
+    set_wrap(wrap: boolean): void;
+    open_search(): void;
+    focus(): void;
+    destroy(): void;
+  }
+  interface DiffConfig {
+    left: string;
+    right: string;
+    lang?: EditorLang;
+    mode?: "side-by-side" | "unified";
+    wrap?: boolean;
+  }
+  interface DiffHandle {
+    update(next: Partial<DiffConfig>): void;
+    destroy(): void;
+  }
   interface Theme {
     readonly mode: "light" | "dark";
     /** 1 at the default text size. */

@@ -18,6 +18,7 @@ An interface is an entry in `manifest.json`:
     "sdk": 1,
     "styles": true,
     "background": false,
+    "editor": false,
     "rail": { "label": "Archive", "icon": "archive" }
   }
 }
@@ -29,6 +30,7 @@ An interface is an entry in `manifest.json`:
 | `sdk` | The SDK's version: `1`. An app that doesn't know the version doesn't open the interface. |
 | `styles` | `false` leaves out Marasi's styles. `true` by default. |
 | `background` | `true` starts it with the project, and the approval says so. By default it starts when it is first visited. When you add it to a version that was already approved, nobody is asked again, and it starts by itself only once the researcher turns on its switch on the Rigging page. |
+| `editor` | `true` injects Marasi App's pre-bundled CodeMirror 6 + HTTP highlighting + diff runtime into the rig's sandboxed view, enabling `marasi.ui.create_editor` and `marasi.ui.create_diff`. `false` by default so non-editor rigs pay zero bundle overhead. |
 | `rail` | The tile's `label` and `icon`. The rig's name and a puzzle piece by default. Keep the label to a word: at most 20 characters show, and the app adds the rig's name where there is room. |
 
 Supported `rail.icon` names ([Lucide](https://lucide.dev/icons); unknown names fall back to `puzzle`):
@@ -73,7 +75,8 @@ try {
 - **Your own Lua** is one call away: `await marasi.call("hosts", { limit: 10 })` runs that route of `routes.lua`. In Lua, call library functions and object methods with `:` (such as `marasi.strings:has_prefix(s, prefix)` and `req:headers():get("Host")`). An error made with `marasi:error(code, message)` arrives with that `code`. Empty Lua tables `{}` serialize as JSON `[]`; return `marasi.empty_object()` from Lua when a field must arrive as `{}`.
 - **Lua modules and untrusted input:** `require("mod")` loads `lib/mod.lua` (and `require("a.b")` loads `lib/a/b.lua`); write `require("mod")`, never `require("lib.mod")`. Wrap untrusted or user-supplied `marasi.regex:compile(...)` and `marasi.encoding.json:decode(...)` calls in `pcall` inside `hooks.lua` and `routes.lua` (`local ok, re = pcall(function() return marasi.regex:compile(pat) end)`) so bad user input never aborts a hook or route. (On older `marasi` builds before the static linter tracks `pcall`-bound regexes, `re:match(...)` may emit a benign `lua_string_method` warning during pack.)
 - **Events:** `marasi.on` hears your own live-only events, sent with `marasi:emit` (capped at 64 KiB encoded JSON per event — send IDs or compact summaries and read larger details via a route or `documents`). `traffic.on` and `documents.on` hear Marasi's. In `on_resync`, read again what you show, since events may have been missed. Each gives back a function that stops it.
-- **Copying, saving a file and links** work only straight after a click or key press.
+- **Copying, saving or opening a file, confirmations and links** work only straight after a click or key press. `ui.open_file` uses the platform's native picker (default 5 MiB cap, hard ceiling 20 MiB) and returns `{ name, data: Uint8Array } | null`. `ui.confirm` opens Marasi App's native confirmation modal prefixed with the rig's name.
+- **Formatting and editors:** `marasi.ui.prettify(text, { kind })` delegates to Marasi App's off-thread prettify worker (`http-request`, `http-response`, `json`, `html`, `js`, `css`, `xml`, `lua`, capped at 2 MiB). Set `"editor": true` in `clients["marasi-app"]` to enable `marasi.ui.create_editor` and `marasi.ui.create_diff` inside the rig's sandboxed view with automatic `data-m-theme` light/dark sync and in-editor find.
 - **`ui.theme`** has dark or light, the text size, the highlight colours and whether the app has its phone layout. The names the researcher gave the highlights aren't in it.
 - **Errors** that nothing catches, `console.error`, `console.warn` and `marasi.log` show in the rig's Logs tab, marked Interface.
 
@@ -105,7 +108,7 @@ An interface can come from anyone and shows captured data, so it runs in a sandb
 | Network: `fetch`, remote scripts, pictures, fonts | Requests go through Marasi, which knows what may be reached. | Build everything into the HTML file, with pictures and fonts as `data:` addresses. For a request, use a route of yours with the `network` permission. |
 | Opening a web address from code | Only the researcher opens the browser. | A plain link, which opens with a click |
 | `localStorage`, cookies, IndexedDB | A sandboxed page has no storage of its own. | `marasi.store` or `documents` |
-| Forms that submit, `alert`, `confirm`, new windows, frames, workers | The sandbox has none. | Handle the click, and Enter in a field. |
+| Forms that submit, `alert`, `confirm`, new windows, frames, workers | The sandbox has none. | Handle clicks and Enter in fields; use `marasi.ui.confirm` for confirmations and `marasi.ui.prettify` for off-thread formatting. |
 | `eval`, WebAssembly, `import()` of another file | Only the scripts in the file run. | |
 | `secrets` | A key stays on Marasi's machine, out of the web page. | A route that uses it |
 | `state`, `emit`, `request_builder` | They belong to the running Lua. | A route |
@@ -123,7 +126,8 @@ The app's shortcuts work inside an interface and win over yours. A focused text 
 
 - **Room:** the app keeps the page clear of the status bar, the bottom bar, the home indicator and the keyboard, so use the whole page and add no `env(safe-area-inset-…)`. The page gets shorter while the keyboard is up, and the field in use stays in view.
 - **Width:** a phone is about 360 to 430 px wide. `marasi.ui.theme.compact` says when the app has its phone layout, and `on_theme` when that changes, such as on a foldable.
-- **Gestures:** two fingers swiped down open the Marasi menu, with Reload and Manage. The rest are yours.
+- **Gestures & swipeable panes:** two fingers swiped down open the Marasi menu, with Reload and Manage. For swipeable detail/inspector panes on a phone, use `.m-pager` + `.m-pager-pane` paired with `.m-tabs` (sync the active tab on `scroll` / `scrollend`, and constrain inner horizontal scrollers with `overscroll-behavior-x: contain` so code scrolling and text-selection drag handles do not fight pane swipes).
+- **Android Back:** register a handler with `marasi.ui.on_back(() => boolean | Promise<boolean>)` when an inner detail view is open. Returning `true` keeps the researcher on the rig page; returning `false` (or timing out if unresponsive) lets Android Back leave the page. App modals, drawers, and the Marasi menu always close before `on_back` runs.
 - **Without the SDK's styles,** take care of tap flashes and touch sizes yourself.
 
 On Android, an interface needs a current Android System WebView.

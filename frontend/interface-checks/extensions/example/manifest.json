@@ -24,6 +24,7 @@
     "marasi-app": {
       "ui": "assets/web/index.html",
       "sdk": 1,
+      "editor": true,
       "rail": { "label": "Example", "icon": "archive" }
     }
   }

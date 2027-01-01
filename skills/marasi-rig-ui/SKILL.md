@@ -26,6 +26,7 @@ For Lua authoring (`hooks.lua`, `routes.lua`, colon-call `marasi.*` APIs like `m
        "sdk": 1,
        "styles": true,
        "background": false,
+       "editor": false,
        "rail": { "label": "Archive", "icon": "archive" }
      }
    }
@@ -41,7 +42,7 @@ Rig interfaces render untrusted traffic and run inside a double-sandboxed web vi
 
 - **One self-contained HTML file.** Network calls (`fetch`, remote scripts, images, fonts) are blocked. Inline all JS and CSS, and embed images or fonts as `data:` URIs.
 - **Delegate privileged work to Lua.** Secrets (`marasi:secrets()`), outbound HTTP (`network` permission), launches, scope mutations, `state`, `emit`, and `request_builder` stay on the Marasi instance. Expose them via `routes.lua` and call them with `marasi.call(route, input)`.
-- **No browser storage, forms, dialogs, or workers.** `localStorage`, cookies, IndexedDB, form submission, `alert`/`confirm`, popups, subframes, workers, `eval`, WebAssembly, and dynamic external `import()` are disabled. Persist state with `marasi.store` or `marasi.documents`, handle clicks and `Enter` in inputs instead of form submits, and use plain `<a href="https://...">` links for external URLs (opened only on user click).
+- **No browser storage, forms, dialogs, or workers.** `localStorage`, cookies, IndexedDB, form submission, `alert`/`confirm`, popups, subframes, workers, `eval`, WebAssembly, and dynamic external `import()` are disabled. Persist state with `marasi.store` or `marasi.documents`, handle clicks and `Enter` in inputs instead of form submits, use `marasi.ui.confirm` for native confirmations, `marasi.ui.prettify` for off-thread formatting, and plain `<a href="https://...">` links for external URLs (opened only on user click).
 - **Escape captured traffic.** Traffic is untrusted: render it as text, never through `{@html}` or `innerHTML`.
 - **Navigation and hangs.** Navigating the frame stops the interface. App shortcuts win over page shortcuts (focused text fields keep text-editing keys). An unresponsive interface is flagged on screen and stopped after ~30 s when hidden.
 
@@ -58,7 +59,9 @@ Marasi App injects `window.marasi` before your HTML runs — import nothing, and
   - `marasi.documents` / `marasi:documents()` (Routes VM only) is for **durable shared config and records**.
   - `marasi:state()` is an **ephemeral shared KV** between `hooks.lua` and `routes.lua` (capped at 1 MiB total serialized JSON / 1,024 keys; wiped on rig reload, disable/enable, project switch, or restart). Persist config in `marasi:documents()` from `routes.lua` and sync a compact snapshot into `marasi:state()` for `hooks.lua`.
   - `marasi:emit(event, payload)` pushes live-only events to `marasi.on` (capped at 64 KiB encoded JSON per event). Also listen with `marasi.traffic.on` and `marasi.documents.on`, and re-read displayed state in `marasi.on_resync` (each returns an unsubscribe function).
-- **User activation.** `marasi.ui.copy`, `marasi.ui.save_file`, and external link clicks work only immediately after a user click or key press.
+- **User activation.** `marasi.ui.copy`, `marasi.ui.save_file`, `marasi.ui.open_file`, `marasi.ui.confirm`, and external link clicks work only immediately after a user click or key press.
+- **Formatting, editors, and diffs.** `marasi.ui.prettify(text, { kind })` formats HTTP messages and JSON/HTML/JS/CSS/XML/Lua off-thread. Opt in with `"editor": true` under `clients["marasi-app"]` to use `marasi.ui.create_editor` and `marasi.ui.create_diff` (CodeMirror 6 + `httpHighlight` + side-by-side/unified diff, synced to `data-m-theme`).
+- **Mobile navigation.** Use `marasi.ui.on_back` to step back from inner detail views on Android Back, and `.m-pager` + `.m-pager-pane` for swipeable mobile panes.
 - **Logging.** Uncaught errors, `console.error`, `console.warn`, and `marasi.log(msg, level)` appear in the rig's **Logs** tab marked `Interface`.
 
 ## Permissions and approval
@@ -79,7 +82,7 @@ Each device approves a Rig interface separately by the SHA-256 of its HTML, so C
 
 ## Styling and mobile
 
-- With `styles: true` (default), Marasi injects `.m-*` classes (`m-page`, `m-toolbar`, `m-panes`, `m-pane`, `m-table`, `m-btn`, `m-input`, `m-badge-*`, `m-method-*`, `m-status-*`, `m-highlight-1..8`) and `--m-*` variables inside `@layer marasi`, so your own rules override cleanly.
+- With `styles: true` (default), Marasi injects `.m-*` classes (`m-page`, `m-toolbar`, `m-panes`, `m-pane`, `m-splitter-h`, `m-splitter-v`, `m-pager`, `m-pager-pane`, `m-card`, `m-chip`, `m-empty`, `m-kbd`, `m-table`, `m-btn`, `m-btn-sm`, `m-input`, `m-input-sm`, `m-select-sm`, `m-badge-*`, `m-method-*`, `m-status-*`, `m-highlight-1..8`) and `--m-*` variables (including `--m-diff-*`) inside `@layer marasi`, so your own rules override cleanly.
 - Style exclusively with `--m-*` variables (`--m-page`, `--m-panel`, `--m-line`, `--m-text`, etc.) so both light and dark modes (`data-m-theme`) stay legible. Read `marasi.ui.theme` (`mode`, `text_scale`, `highlights`, `compact`) and subscribe via `marasi.ui.on_theme`.
 - On phones (~360–430 px wide), Marasi already clears status bars, bottom bars, home indicators, and the keyboard — fill the viewport without `env(safe-area-inset-*)`. Give one table column `m-fill` and constrain wide columns with `max-width` so tables never overflow horizontally; switch layouts when `marasi.ui.theme.compact` is `true`.
 

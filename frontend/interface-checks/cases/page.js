@@ -15,7 +15,7 @@ export default async function (t, report) {
   const script = (what) => t.inside(EXAMPLE, `document.querySelector("#page [data-do=${what}]").click()`);
   const visit = async (label, title) => {
     await t.click("[data-testid=interface-tile]", label);
-    await t.until(title, () => t.inside(title, "1"));
+    await t.until(title, () => t.inside(title, "document.readyState === 'complete' && marasi.ready().then(() => true)"));
   };
   const last = () => t.outside().at(-1);
 
@@ -23,18 +23,59 @@ export default async function (t, report) {
   await report.check("a click on the app's own page doesn't count for the interface", async () => {
     await script("copy");
     await says("copy: needs_click");
+    await script("open-file");
+    await says("open-file: needs_click");
+    await script("confirm");
+    await says("confirm: needs_click");
   });
   await report.check("a toast says whose it is", async () => {
     await script("toast");
     await t.shows("[data-testid=toast]", "Interface Example: Saved by the example");
   });
-  await report.check("copying and saving work after a real click", async () => {
+  await report.check("copying, saving and opening files work after a real click", async () => {
     await press("copy");
     await says("copy: null");
     assert.deepEqual(last(), { did: "copy", what: "Copied by the example" });
     await press("save");
     await says("save: true");
     assert.deepEqual(last(), { did: "save", what: "example.csv", content: Buffer.from("id,name\n1,é\n").toString("base64") });
+
+    // open_file returns null when cancelled (stand-in absent).
+    t.stageOpenFile(null);
+    await press("open-file");
+    await says("open-file: null");
+
+    // open_file returns { name, data } when a file is chosen.
+    t.stageOpenFile('{"imported":true}');
+    await press("open-file");
+    await says('open-file: {"name":"picked.json","text":"{\\"imported\\":true}"}');
+
+    // open_file refuses files exceeding max_bytes.
+    t.stageOpenFile("x".repeat(32));
+    assert.equal(await t.inside(EXAMPLE, `marasi.ui.open_file({ max_bytes: 16 }).then(() => "ok", (err) => err.code)`), "file_too_large");
+    t.stageOpenFile(null);
+  });
+  await report.check("confirm renders a rig-prefixed plain-text modal and resolves the user choice", async () => {
+    await press("confirm");
+    await t.shows(".modal-header", "Interface Example: Clear <b>items</b>");
+    const htmlCheck = await page.evaluate(`({ headerBold: Boolean(document.querySelector(".modal-header b")), bodyItalic: Boolean(document.querySelector(".modal-body i")), bodyText: document.querySelector(".modal-body").textContent })`);
+    assert.deepEqual(htmlCheck, { headerBold: false, bodyItalic: false, bodyText: "Remove <i>all</i> rows?" });
+    await t.click(".modal footer button", "Clear");
+    await says("confirm: true");
+    await t.gone(".modal-backdrop");
+
+    await press("confirm");
+    await t.shows(".modal-header", "Interface Example: Clear <b>items</b>");
+    await t.click(".modal footer button", "Keep");
+    await says("confirm: false");
+    await t.gone(".modal-backdrop");
+  });
+  await report.check("prettify formats JSON and HTTP messages off-thread", async () => {
+    await script("prettify");
+    await says('prettify: {"text":"{\\n  \\"a\\": 1,\\n  \\"b\\": 2\\n}","changed":true}');
+    const httpFormatted = await t.inside(EXAMPLE, `marasi.ui.prettify('HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\n\\r\\n{"k":1}', { kind: "http-response" })`);
+    assert.equal(httpFormatted.changed, true);
+    assert.ok(httpFormatted.text.includes('  "k": 1'));
   });
   await report.check("a few seconds after the click it is refused", async () => {
     const before = t.outside().length;

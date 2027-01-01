@@ -27,6 +27,7 @@ export const POLICY = [
 const META = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}">`;
 
 const script = (source, key, more = "") => `<script data-key="${key}"${more}>${source.replace(/<(?=\/script|!--)/gi, "\\x3C")}</script>`;
+const inlineScript = (source) => `<script>${source.replace(/<(?=\/script|!--)/gi, "\\x3C")}</script>`;
 const style = (css, more = "") => `<style${more}>${css.replace(/<(?=\/style)/gi, "\\3C ")}</style>`;
 const attribute = (text) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
@@ -35,13 +36,14 @@ const attribute = (text) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot
  * extension wrote it. They go before all of it, rather than into its head,
  * which a comment or a script could fake. Browsers read its own doctype,
  * `<html>` and `<head>` as if nothing came before, and add the attributes of
- * its `<html>` to this one. `css` is the SDK's styles, "" for none, `theme`
- * the app's look now (theme.js), so the first paint has it, and `key` a random
- * one for each opening, which the outer document gets too.
+ * its `<html>` to this one. `css` is the SDK's styles, "" for none, `editor`
+ * is the opt-in CodeMirror bundle when `clients["marasi-app"].editor` is true,
+ * `theme` the app's look now (theme.js), so the first paint has it, and `key`
+ * a random one for each opening, which the outer document gets too.
  */
-export const innerDocument = ({ html, sdk, css = "", theme, key }) =>
+export const innerDocument = ({ html, sdk, editor = "", css = "", theme, key }) =>
   `<!doctype html><html data-m-theme="${theme.mode}">${META}${css && style(css) + style(lookCss(theme), " data-m-look")}` +
-  `${script(sdk, key, ` data-theme="${attribute(JSON.stringify(theme))}"`)}${html}`;
+  `${editor ? inlineScript(editor) : ""}${script(sdk, key, ` data-theme="${attribute(JSON.stringify(theme))}"`)}${html}`;
 
 /**
  * The app's page in an interface's view (relay.js), the same for every

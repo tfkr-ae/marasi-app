@@ -1,4 +1,4 @@
-<!-- Toasts, navigation, copying, saving a file, and links. -->
+<!-- Toasts, navigation, copying, saving/opening a file, confirm, prettify, back, and links. -->
 <section id="page">
   <h2>Outside the page</h2>
   <div class="row">
@@ -6,6 +6,9 @@
     <button type="button" class="m-btn" data-do="open">Errors in the Ledger</button>
     <button type="button" class="m-btn" data-do="copy">Copy</button>
     <button type="button" class="m-btn" data-do="save">Save</button>
+    <button type="button" class="m-btn" data-do="open-file">Open file</button>
+    <button type="button" class="m-btn" data-do="confirm">Confirm</button>
+    <button type="button" class="m-btn" data-do="prettify">Prettify</button>
     <button type="button" class="m-btn" data-do="late">Copy later</button>
     <a href="https://example.com/docs?from=example">Documentation</a>
     <a href="mailto:someone@example.com">Mail</a>
@@ -18,12 +21,25 @@
   {
     const section = document.querySelector("#page");
     const status = section.querySelector("[role=status]");
-    // Each says how it went. Copying and saving work only straight after a click.
+    // Each says how it went. Copying, saving, opening a file and confirm work only straight after a click.
     const does = {
       toast: () => marasi.ui.toast("Saved by the example", "success"),
       open: () => marasi.ui.open({ type: "query", query: "status:500" }),
       copy: () => marasi.ui.copy("Copied by the example"),
       save: () => marasi.ui.save_file("example.csv", "id,name\n1,é\n"),
+      "open-file": async () => {
+        const file = await marasi.ui.open_file({ accept: [".json", ".txt"], max_bytes: 1024 * 1024 });
+        return file ? { name: file.name, text: new TextDecoder().decode(file.data) } : null;
+      },
+      confirm: () =>
+        marasi.ui.confirm({
+          title: "Clear <b>items</b>",
+          message: "Remove <i>all</i> rows?",
+          confirm_label: "Clear",
+          cancel_label: "Keep",
+          destructive: true,
+        }),
+      prettify: () => marasi.ui.prettify('{"a":1,"b":2}', { kind: "json" }),
       late: async () => {
         await new Promise((resolve) => setTimeout(resolve, 6000));
         return marasi.ui.copy("Too late");
@@ -35,5 +51,16 @@
         status.textContent = await run().then((value) => `${name}: ${JSON.stringify(value)}`, (err) => `${name}: ${err.code}`);
       });
     }
+    // Mobile step-back helper for phone checks: stays disabled unless `window.backMode` is set.
+    window.backSteps = 0;
+    window.backMode = "pass";
+    marasi.ui.on_back(() => {
+      if (window.backMode === "stay") {
+        window.backSteps += 1;
+        return true;
+      }
+      if (window.backMode === "hang") return new Promise(() => {});
+      return false;
+    });
   }
 </script>

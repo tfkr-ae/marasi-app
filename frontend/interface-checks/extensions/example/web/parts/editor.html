@@ -1,0 +1,25 @@
+<!-- Opt-in CodeMirror 6 editor and diff viewer (clients["marasi-app"].editor: true). -->
+<section id="editor">
+  <h2>Editor and Diff</h2>
+  <div id="example-editor" style="height: 8rem; border: 1px solid var(--m-line); overflow: hidden; max-width: 100%"></div>
+  <div id="example-diff" style="height: 8rem; border: 1px solid var(--m-line); overflow: hidden; max-width: 100%"></div>
+</section>
+<script>
+  {
+    const editorHost = document.querySelector("#example-editor");
+    const diffHost = document.querySelector("#example-diff");
+    window.exampleEditor = marasi.ui.create_editor(editorHost, {
+      value: 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}',
+      lang: "http-response",
+      readonly: false,
+      wrap: true,
+    });
+    window.exampleDiff = marasi.ui.create_diff(diffHost, {
+      left: 'HTTP/1.1 200 OK\r\n\r\n{"role":"user"}',
+      right: 'HTTP/1.1 200 OK\r\n\r\n{"role":"admin"}',
+      lang: "http-response",
+      mode: "unified",
+      wrap: true,
+    });
+  }
+</script>

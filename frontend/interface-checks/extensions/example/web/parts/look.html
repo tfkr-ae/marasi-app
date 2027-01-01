@@ -107,6 +107,36 @@
       </section>
     </div>
   </div>
+
+  <h3>Compact controls, splitters, pager and surfaces</h3>
+  <div class="row">
+    <button type="button" class="m-btn m-btn-sm">Compact</button>
+    <button type="button" class="m-btn m-btn-primary m-btn-sm">Apply</button>
+    <input class="m-input m-input-sm" style="width: 10rem" placeholder="Filter" aria-label="Compact filter" />
+    <select class="m-select m-select-sm" style="width: 7rem" aria-label="Compact scope">
+      <option>All</option>
+      <option>In scope</option>
+    </select>
+    <button type="button" class="m-chip" aria-pressed="false">Bypassed</button>
+    <button type="button" class="m-chip" aria-pressed="true">Enforced</button>
+    <kbd class="m-kbd">⌘F</kbd>
+  </div>
+  <div class="m-card" data-look-surfaces>
+    <div style="display: flex; height: 4.5rem; border: 1px solid var(--m-line); overflow: hidden">
+      <div style="flex: 1 1 0; min-width: 0; padding: 0.375rem; background: var(--m-diff-add); color: var(--m-diff-add-text)" class="m-mono" data-look-diff-add>+ Allow</div>
+      <div class="m-splitter-h" role="separator" aria-orientation="vertical" tabindex="0"></div>
+      <div style="flex: 1 1 0; min-width: 0; padding: 0.375rem; background: var(--m-diff-del); color: var(--m-diff-del-text)" class="m-mono" data-look-diff-del>- Deny</div>
+    </div>
+    <div style="display: flex; flex-direction: column; height: 5.5rem; margin-top: 0.5rem; border: 1px solid var(--m-line); overflow: hidden">
+      <div style="flex: 1 1 0; min-height: 0; padding: 0.25rem 0.5rem">Top</div>
+      <div class="m-splitter-v" role="separator" aria-orientation="horizontal" tabindex="0"></div>
+      <div style="flex: 1 1 0; min-height: 0" class="m-empty">Nothing selected</div>
+    </div>
+    <div class="m-pager" style="height: 3.5rem; margin-top: 0.5rem; border: 1px solid var(--m-line)">
+      <div class="m-pager-pane m-pad">Pager pane 1</div>
+      <div class="m-pager-pane m-pad">Pager pane 2</div>
+    </div>
+  </div>
 </section>
 <script>
   {
