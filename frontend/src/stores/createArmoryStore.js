@@ -117,8 +117,8 @@ export function createArmoryStore(api) {
   }
 
   // Resolves to the run's scope (toRunScope).
-  const validateRun = ({ rawTemplate, attackType, useHTTPS = false, wordlists = [], maxConcurrent = 1 }, options) =>
-    ValidateArmoryRun(rawTemplate, attackType, useHTTPS, wordlists, maxConcurrent, options);
+  const validateRun = ({ rawTemplate, framing = "", attackType, useHTTPS = false, wordlists = [], maxConcurrent = 1 }, options) =>
+    ValidateArmoryRun(rawTemplate, attackType, useHTTPS, wordlists, maxConcurrent, { ...options, framing });
 
   async function startRun(id) {
     await StartArmoryRun(id);

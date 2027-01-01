@@ -260,6 +260,7 @@
 		queueValidation(
 			selectedTemplateId,
 			rawTemplate,
+			selectedTemplate?.Framing ?? "",
 			attackType,
 			selectedWordlists,
 			Number(maxConcurrent),
@@ -269,6 +270,7 @@
 	function queueValidation(
 		templateId,
 		template,
+		framing,
 		type,
 		wordlists,
 		concurrent,
@@ -286,6 +288,7 @@
 				await armoryStore.validateRun(
 					{
 						rawTemplate: template,
+						framing,
 						attackType: type,
 						useHTTPS,
 						wordlists,
@@ -459,11 +462,13 @@
 		templateEditor?.cancelPrettify();
 		launching = true;
 		const templateId = selectedTemplate.ID;
+		const framing = selectedTemplate.Framing ?? "";
 		try {
 			const run = await armoryStore.launchRun(
 				{
 					templateId,
 					rawTemplate,
+					framing,
 					attackType,
 					useHTTPS,
 					wordlists: selectedWordlists,
