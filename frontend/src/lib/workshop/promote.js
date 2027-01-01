@@ -41,7 +41,19 @@ function scriptPermissions(code) {
     perms.add("scope:read");
     if (/:(?:add_|update_|delete_|set_)/.test(text)) perms.add("scope:write");
   }
+  if (/marasi:waypoints\b/.test(text)) {
+    const hasWrite = /:(?:add|update|remove|set_text)\s*\(/.test(text);
+    const hasRead = /:(?:list|text|resolve)\s*\(/.test(text);
+    if (hasRead || !hasWrite) perms.add("waypoints:read");
+    if (hasWrite) perms.add("waypoints:write");
+  }
   return [...perms];
+}
+
+function hookPermissions(code) {
+  const perms = ["hooks:write", "network"];
+  if (/marasi:waypoints\b/.test(String(code ?? ""))) perms.push("waypoints:read");
+  return perms;
 }
 
 function indentLuaBody(code) {
@@ -69,7 +81,7 @@ export function buildPromoteRigPayload(snippet, { existingPackageIds = [] } = {}
     version: "0.1.0",
     author: "Workshop",
     description: `Promoted from Bench ${isHook ? "hook" : "script"} snippet`,
-    permissions: isHook ? ["hooks:write", "network"] : scriptPermissions(code),
+    permissions: isHook ? hookPermissions(code) : scriptPermissions(code),
     actions: isHook
       ? []
       : [

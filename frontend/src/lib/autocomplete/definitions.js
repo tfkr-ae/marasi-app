@@ -17,6 +17,13 @@ export const MARASI_API = {
                 returnType: "scope.Scope",
                 details: "The open project's scope."
             },
+            waypoints: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "waypoints",
+                details: "The open project's hosts-style waypoints."
+            },
             id: {
                 type: "method",
                 args: "()",
@@ -885,6 +892,18 @@ export const TYPE_DEFINITIONS = {
             set_highlight: { args: '("${1:id}", ${2:3})', argLabel: "(str, int|nil)", returnType: "void", details: "Sets a highlight (1..8) on a stored request/response pair, or clears it when highlight is nil. Needs traffic:write." },
             set_metadata: { args: '("${1:id}", ${2:metadata_table})', argLabel: "(str, table)", returnType: "void", details: "Replaces the metadata of a stored request/response pair. Needs traffic:write." },
             set_note: { args: '("${1:id}", "${2:note}")', argLabel: "(str, str|nil)", returnType: "void", details: "Sets the note of a stored request/response pair, or clears it when note is nil or empty. Needs traffic:write." },
+        },
+    },
+
+    waypoints: {
+        methods: {
+            add: { args: '("${1:hostname}", "${2:override}")', argLabel: "(str, str)", returnType: "table", vm: "routes", details: "Appends a waypoint surgically to the open project's hosts text and returns { items, text }. Needs waypoints:write." },
+            list: { args: "()", argLabel: "()", returnType: "table", details: "Returns the active waypoints as an array of { hostname, override } tables sorted by hostname. Needs waypoints:read." },
+            remove: { args: '("${1:hostname}")', argLabel: "(str)", returnType: "table", vm: "routes", details: "Removes a waypoint surgically from the open project's hosts text and returns { items, text }. Needs waypoints:write." },
+            resolve: { args: '("${1:host_or_hostport}")', argLabel: "(str)", returnType: "string|nil", details: "Resolves a hostname or host:port against the live waypoints snapshot and returns the final dial override or nil. Needs waypoints:read." },
+            set_text: { args: '("${1:text}")', argLabel: "(str)", returnType: "table", vm: "routes", details: "Validates and atomically replaces the open project's hosts-style waypoints text and returns { items, text }. Needs waypoints:write." },
+            text: { args: "()", argLabel: "()", returnType: "string", details: "Returns the open project's raw hosts-style waypoints text verbatim. Needs waypoints:read." },
+            update: { args: '("${1:hostname}", "${2:override}")', argLabel: "(str, str)", returnType: "table", vm: "routes", details: "Updates an existing waypoint surgically in the open project's hosts text and returns { items, text }. Needs waypoints:write." },
         },
     },
 };

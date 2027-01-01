@@ -28,6 +28,7 @@ import { shortcuts } from "./shortcuts.js";
 import { stores } from "./stores.js";
 import { touch } from "./touch.js";
 import { traffic } from "./traffic.js";
+import { waypoints } from "./waypoints.js";
 
 export const PARTS = [
   // The extension's own routes, events and log.
@@ -40,6 +41,7 @@ export const PARTS = [
   logbook,
   launchpad,
   scope,
+  waypoints,
 
   // Stores.
   stores,

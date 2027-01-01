@@ -50,6 +50,8 @@ The interface and the Lua share the `permissions` of the manifest. Ask only for 
 | `launchpad:read` | `launchpad`: `list`, `get` |
 | `launchpad:write` | The rest of `launchpad` |
 | `scope:read` | `scope` |
+| `waypoints:read` | `waypoints`: `list`, `text`, `resolve` |
+| `waypoints:write` | `waypoints`: `add`, `update`, `remove`, `set_text` |
 
 A call without its permission is refused with the code `permission_denied`.
 

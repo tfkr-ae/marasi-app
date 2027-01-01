@@ -47,11 +47,15 @@ test("a long name is cut to 32 characters, so that what follows it shows", () =>
 
 test("an interface that reads project data brings the warning, and so does Lua code that can send it", () => {
   const warns = (permission, opens) => approvalWarns([permission], { opens });
-  const reads = ["traffic:read", "hooks:read", "scope:read", "logbook:write", "launchpad:write", "future:read"];
+  const reads = ["traffic:read", "hooks:read", "scope:read", "waypoints:read", "logbook:write", "launchpad:write", "waypoints:write", "future:read"];
   assert.deepEqual(reads.map((p) => warns(p, true)), reads.map(() => "interface"));
   assert.deepEqual(reads.map((p) => warns(p, false)), reads.map(() => ""));
   assert.deepEqual(["ui:navigate", "traffic:write", "scope:write"].map((p) => warns(p, true)), ["", "", ""]);
   assert.deepEqual(["network", "hooks:write"].flatMap((p) => [warns(p, true), warns(p, false)]), Array(4).fill("extension"));
+  assert.notEqual(permissionText("waypoints:read"), "waypoints:read");
+  assert.notEqual(permissionText("waypoints:write"), "waypoints:write");
+  assert.match(permissionText("waypoints:read"), /waypoint/i);
+  assert.match(permissionText("waypoints:write"), /waypoint/i);
   assert.equal(permissionText("future:thing"), "future:thing");
 });
 

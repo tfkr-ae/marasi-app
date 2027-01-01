@@ -43,6 +43,7 @@ declare namespace Marasi {
     readonly logbook: Logbook;
     readonly launchpad: Launchpad;
     readonly scope: Scope;
+    readonly waypoints: Waypoints;
   }
 
   // ---- Shared ----
@@ -595,5 +596,32 @@ declare namespace Marasi {
     owner: "project" | "global" | "rig";
     owner_id: string;
     orphaned: boolean;
+  }
+
+  // ---- Waypoints. Reading needs waypoints:read, and changing waypoints:write ----
+
+  interface Waypoints {
+    /** Active waypoints sorted by hostname. */
+    list(): Promise<Waypoint[]>;
+    /** The open project's raw hosts-style waypoints text. */
+    text(): Promise<string>;
+    /** Resolves a hostname or host:port against live waypoints, following chains, or null when unmatched. */
+    resolve(target: string): Promise<string | null>;
+    /** Appends a waypoint surgically to the hosts text and returns the resulting items and text. */
+    add(hostname: string, override: string): Promise<WaypointList>;
+    /** Updates a waypoint surgically in the hosts text and returns the resulting items and text. */
+    update(hostname: string, override: string): Promise<WaypointList>;
+    /** Removes a waypoint surgically from the hosts text and returns the resulting items and text. */
+    remove(hostname: string): Promise<WaypointList>;
+    /** Validates and replaces the hosts text atomically and returns the resulting items and text. */
+    set_text(text: string): Promise<WaypointList>;
+  }
+  interface Waypoint {
+    hostname: string;
+    override: string;
+  }
+  interface WaypointList {
+    items: Waypoint[];
+    text: string;
   }
 }

@@ -27,6 +27,7 @@ export const CONTRACT_TYPE_NAMES = {
   settings: "settings",
   state: "state",
   traffic: "traffic",
+  waypoints: "waypoints",
 };
 
 // Methods on `marasi` that exist only in the Routes VM when falling back offline.
@@ -43,6 +44,8 @@ const FALLBACK_PERMISSIONS = [
   { key: "launchpad:write", category: "launchpad", description: "Create, modify, delete, and launch from launchpads." },
   { key: "scope:read", category: "scope", description: "Read project scope rules and check URLs." },
   { key: "scope:write", category: "scope", description: "Add, update, or remove rig-owned scope rules." },
+  { key: "waypoints:read", category: "waypoints", description: "Inspect project waypoints, read the hosts text, and resolve waypoint destinations." },
+  { key: "waypoints:write", category: "waypoints", description: "Add, update, remove, and replace project waypoints." },
   { key: "network", category: "network", description: "Send outbound HTTP requests via request_builder or launchpad." },
   { key: "ui:navigate", category: "ui", description: "Navigate Marasi App to a pair, finding, test case, launchpad, or query." },
 ];
@@ -307,7 +310,7 @@ export function hydrateContract(raw) {
           argLabel: bundledMethod?.argLabel ?? parsed.argLabel,
           returnType: bundledMethod?.returnType ?? (CONTRACT_TYPE_NAMES[parsed.returnType] ?? parsed.returnType),
           details: m.summary || bundledMethod?.details || "",
-          vm: m.vm || "both",
+          vm: m.vm || bundledMethod?.vm || "both",
           permission: permissionsOf(m),
           effect: m.effect || "",
         };

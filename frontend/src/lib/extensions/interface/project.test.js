@@ -27,6 +27,8 @@ const METHODS = {
   "launchpad:read": { launchpad: ["list", "get"] },
   "launchpad:write": { launchpad: ["create", "update", "delete", "link", "unlink", "rename_entry", "move_entries"] },
   "scope:read": { scope: ["rules", "check", "default_policy", "enabled"] },
+  "waypoints:read": { waypoints: ["list", "text", "resolve"] },
+  "waypoints:write": { waypoints: ["add", "update", "remove", "set_text"] },
 };
 const GATED = Object.entries(METHODS).flatMap(([permission, names]) => Object.entries(names).flatMap(([space, methods]) => methods.map((method) => ({ permission, space, method }))));
 
@@ -53,7 +55,7 @@ test("each method needs its own permission, and sends nothing without it", async
 
 test("the SDK has the spec's methods and no more", async (t) => {
   const { marasi } = await open(t);
-  for (const space of ["traffic", "logbook", "launchpad", "scope"]) {
+  for (const space of ["traffic", "logbook", "launchpad", "scope", "waypoints"]) {
     const spec = GATED.filter((m) => m.space === space).map((m) => m.method);
     assert.deepEqual(Object.keys(marasi[space]).sort(), [...spec, ...(space === "traffic" ? ["on"] : [])].sort());
     assert.ok(Object.isFrozen(marasi[space]));
@@ -89,7 +91,7 @@ test("an id that isn't one reaches no other route", async (t) => {
 
 test("arguments the Lua API refuses are refused, and say which", async (t) => {
   const kit = await open(t);
-  const { traffic, logbook, launchpad, scope } = kit.marasi;
+  const { traffic, logbook, launchpad, scope, waypoints } = kit.marasi;
   const wrong = [
     [() => traffic.list({ filter: "x" }), "unknown field filter, not one of: query, q, exclude, exclude_source, as_of, order_by, cursor, direction, limit"],
     [() => traffic.list({ limit: 501 }), "limit must be a whole number from 1 to 500"],
@@ -111,6 +113,18 @@ test("arguments the Lua API refuses are refused, and say which", async (t) => {
     [() => launchpad.create({}), "name is required"],
     [() => launchpad.move_entries(PAD, { request_ids: [] }), "request_ids must name at least one"],
     [() => scope.check(5), "url must be a text"],
+    [() => waypoints.resolve(5), "target must be a text"],
+    [() => waypoints.add(5, "10.0.0.5"), "hostname must be a text"],
+    [() => waypoints.add("", "10.0.0.5"), "hostname is required"],
+    [() => waypoints.add("app.internal", 5), "override must be a text"],
+    [() => waypoints.add("app.internal", ""), "override is required"],
+    [() => waypoints.update(5, "10.0.0.5"), "hostname must be a text"],
+    [() => waypoints.update("", "10.0.0.5"), "hostname is required"],
+    [() => waypoints.update("app.internal", ""), "override is required"],
+    [() => waypoints.remove(5), "hostname must be a text"],
+    [() => waypoints.remove(""), "hostname is required"],
+    [() => waypoints.set_text(5), "text must be a text"],
+    [() => waypoints.set_text(null), "text must be a text"],
   ];
   for (const [call, message] of wrong) assert.deepEqual(await refusalOf(call()), { code: "invalid_argument", message });
   assert.deepEqual(sentTo(kit), []);
@@ -256,6 +270,61 @@ test("a url is in scope while the switch is off, whatever the rules say", async 
   assert.deepEqual(await kit.marasi.scope.check("example.com"), [false, 4]);
   answer.scope_enabled = false;
   assert.deepEqual(await kit.marasi.scope.check("example.com"), [true, null]);
+});
+
+test("waypoints reads, resolves chains and IPv6, and writes return {items, text}", async (t) => {
+  const state = {
+    items: [
+      { hostname: "api.internal", override: "lab-box" },
+      { hostname: "app.internal", override: "10.0.0.5" },
+      { hostname: "app.internal:443", override: "lab-box:8443" },
+      { hostname: "ipv6-bare.internal", override: "0:0:0:0:0:0:0:1" },
+      { hostname: "ipv6-port.internal:443", override: "[2001:0db8::1]:9443" },
+      { hostname: "lab-box", override: "10.0.0.9" },
+      { hostname: "lab-box:8443", override: "127.0.0.1:8443" },
+    ],
+    text: "# lab\n10.0.0.9 lab-box\n",
+  };
+  const seen = [];
+  const kit = await open(t, {
+    "GET /waypoint": () => state,
+    "POST /waypoint": (_, body) => (seen.push(["add", body]), { items: [...state.items, body], text: `${state.text}${body.override} ${body.hostname}\n` }),
+    "POST /waypoint/update": (_, body) => (seen.push(["update", body]), { items: state.items, text: "# updated\n" }),
+    "DELETE /waypoint": (_, body) => (seen.push(["remove", body]), { items: [], text: "" }),
+    "PUT /waypoint/text": (_, body) => (seen.push(["set_text", body]), { items: [], text: body.text }),
+  });
+  const { waypoints } = kit.marasi;
+
+  assert.deepEqual(await waypoints.list(), state.items);
+  assert.equal(await waypoints.text(), state.text);
+
+  // Case-insensitive, exact host:port beats host-only per hop, multi-hop chaining, port preservation.
+  assert.equal(await waypoints.resolve("APP.INTERNAL:443"), "127.0.0.1:8443");
+  assert.equal(await waypoints.resolve("app.internal:80"), "10.0.0.5:80");
+  assert.equal(await waypoints.resolve("app.internal"), "10.0.0.5");
+  assert.equal(await waypoints.resolve("api.internal:8080"), "10.0.0.9:8080");
+  assert.equal(await waypoints.resolve("api.internal"), "10.0.0.9");
+  assert.equal(await waypoints.resolve("ipv6-bare.internal"), "::1");
+  assert.equal(await waypoints.resolve("ipv6-bare.internal:443"), "[::1]:443");
+  assert.equal(await waypoints.resolve("ipv6-port.internal:443"), "[2001:db8::1]:9443");
+  assert.equal(await waypoints.resolve("unknown.internal:443"), null);
+  assert.equal(await waypoints.resolve(""), null);
+  assert.equal(await waypoints.resolve("https://app.internal"), null);
+  assert.equal(await waypoints.resolve("app.internal:99999"), null);
+
+  // Writes send exact routes/bodies and return {items, text}.
+  const added = await waypoints.add("new.internal", "10.0.0.20");
+  assert.equal(added.items.at(-1).hostname, "new.internal");
+  assert.match(added.text, /10\.0\.0\.20 new\.internal/);
+  assert.deepEqual(await waypoints.update("app.internal", "10.0.0.6"), { items: state.items, text: "# updated\n" });
+  assert.deepEqual(await waypoints.remove("app.internal"), { items: [], text: "" });
+  assert.deepEqual(await waypoints.set_text(""), { items: [], text: "" });
+  assert.deepEqual(seen, [
+    ["add", { hostname: "new.internal", override: "10.0.0.20" }],
+    ["update", { hostname: "app.internal", override: "10.0.0.6" }],
+    ["remove", { hostname: "app.internal" }],
+    ["set_text", { text: "" }],
+  ]);
 });
 
 test("a setting has to be declared", async (t) => {

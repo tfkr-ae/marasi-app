@@ -16,7 +16,7 @@ const EVENTS = {
   traffic: ["request", "response", "changed", "metadata.updated", "note.updated", "note.deleted"],
   documents: ["created", "updated", "deleted", "attachment.created", "attachment.deleted"],
 };
-const SPACES = ["settings", "documents", "traffic", "logbook", "launchpad", "scope"];
+const SPACES = ["settings", "documents", "traffic", "logbook", "launchpad", "scope", "waypoints"];
 
 /** Notes each answer, and each event, before the example's part gets it. */
 const RECORDER = `
