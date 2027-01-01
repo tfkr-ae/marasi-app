@@ -305,7 +305,7 @@
       "uuid"
     ]
   },
-  "marasi": "v0.0.0-20261231195104-db026e3d43d2",
+  "marasi": "v0.0.0-20270101092011-6b71cc40025b",
   "types": {
     "RequestBuilder": [
       "add_header",

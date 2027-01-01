@@ -146,3 +146,13 @@ export function startupUpdateAction({ phase, cliMismatch = null }, updateState, 
   const stuck = phase === "failed" || phase === "auth-failed" || (phase === "connected" && (slow || Boolean(cliMismatch)));
   return stuck ? "check" : null;
 }
+
+/**
+ * What the opening screen offers for the app's own update when a project
+ * requires a newer Marasi: "open" (the update panel) once an update is known,
+ * "check" otherwise, or null on mobile / development builds.
+ */
+export function openingUpdateAction(updateState, { mobile = false } = {}) {
+  if (mobile || !updateState || updateState.Status === "unavailable") return null;
+  return showsUpdateIndicator(updateState) ? "open" : "check";
+}

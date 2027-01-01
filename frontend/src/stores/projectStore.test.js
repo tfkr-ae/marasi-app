@@ -224,6 +224,7 @@ test("the opening screen follows the service's project events while the open run
   const { store } = setup({
     events: [
       ["project.opening", {}],
+      ["project.backing_up", {}],
       ["project.upgrading", { migration: "00022_pair_number.sql", applied: 1, total: 2 }],
     ],
     load: async () => (during = get(store)),
@@ -234,6 +235,7 @@ test("the opening screen follows the service's project events while the open run
   assert.deepEqual(steps(during), ["Lock:done", "Open:done", "Upgrade:done", "Wait:done", "Loading:current"]);
   assert.deepEqual(openingScreen(during.opening).log, [
     `project.opening project=${acme}`,
+    `project.backing_up project=${acme}`,
     `project.upgrading project=${acme} migration=00022_pair_number.sql applied=1 total=2`,
   ]);
 });
@@ -243,7 +245,14 @@ test("the open stops listening for project events once it ends", async () => {
 
   await store.open({ name: "acme" });
 
-  for (const name of ["project.opening", "project.upgrading", "project.waiting", "project.opened", "project.opening_failed"]) {
+  for (const name of [
+    "project.opening",
+    "project.backing_up",
+    "project.upgrading",
+    "project.waiting",
+    "project.opened",
+    "project.opening_failed",
+  ]) {
     assert.equal(client.listening(name), 0, name);
   }
 });
@@ -465,6 +474,8 @@ test("an open another client starts shows the opening screen, following the serv
   const { client, store, timers } = following();
 
   client.emit("project.opening", { project: acme });
+  client.emit("project.backing_up", { project: acme });
+  assert.deepEqual(steps(get(store)), ["Lock:done", "Open:done", "Backing up:current", "Wait:todo", "Load:todo"]);
   client.emit("project.upgrading", { project: acme, migration: "00022_pair_number.sql", applied: 1, total: 2 });
 
   const state = get(store);

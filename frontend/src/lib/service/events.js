@@ -127,6 +127,7 @@ export const SERVICE_EVENTS = [
   "chrome.path.removed",
   // Projects, jobs, the proxy listener and its log
   "project.opening",
+  "project.backing_up",
   "project.upgrading",
   "project.waiting",
   "project.opened",

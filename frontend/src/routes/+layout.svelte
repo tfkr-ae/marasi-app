@@ -10,6 +10,7 @@
 	import { projectName } from "../lib/openProgress.js";
 	import {
 		filePickerShown,
+		openingUpdateAction,
 		pagesHeld,
 		SLOW_LOAD_MS,
 		startupOffersConnections,
@@ -653,13 +654,16 @@
 	});
 	// The app's own update, which needs no connection.
 	$: updateAction = startupUpdateAction($connectionStore, $updateState, { slow: slowLoad, mobile: $mobile });
+	$: openingUpdate = openingUpdateAction($updateState, { mobile: $mobile });
 	let checkingUpdate = false;
 	const openUpdatePanel = () => modalStore.trigger(updatePanelModal());
-	function startupUpdate() {
-		if (updateAction === "open") return openUpdatePanel();
+	function runUpdateAction(action) {
+		if (action === "open") return openUpdatePanel();
+		if (action !== "check") return;
 		checkingUpdate = true;
 		checkForUpdatesAndShowResult(toastStore, openUpdatePanel).finally(() => (checkingUpdate = false));
 	}
+	const startupUpdate = () => runUpdateAction(updateAction);
 	let connectionsButton = null;
 	let setupOpen = false;
 	$: if (noCLI && $modalStore[0]) setupOpen = true;
@@ -1282,9 +1286,13 @@
 		<OpeningScreen
 			state={$opening}
 			browse={filePickerShown($connectionStore.connection)}
+			updateAction={openingUpdate}
+			{checkingUpdate}
 			on:stay={() => stayInProject(toastStore, modalStore)}
 			on:switch={openProject}
 			on:retry={() => retryOpen(toastStore, modalStore)}
+			on:connections={openConnections}
+			on:checkUpdates={() => runUpdateAction(openingUpdate)}
 			on:open={(event) => openProjectFile({ path: event.detail }, toastStore, modalStore)}
 			on:browse={() =>
 				OpenFileDialog()
