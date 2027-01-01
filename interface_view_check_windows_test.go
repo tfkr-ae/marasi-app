@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/sys/windows"
@@ -33,4 +34,27 @@ func colourAt(x, y float64) (string, error) {
 		return "", errors.New("the point is off the screen")
 	}
 	return colourName(uint8(colour), uint8(colour>>8), uint8(colour>>16)), nil
+}
+
+// ICoreWebView2CallDevToolsProtocolMethodCompletedHandler from WebView2.idl.
+var devToolsCompletedHandlerID = windows.GUID{Data1: 0x5C4889F0, Data2: 0x5EF6, Data3: 0x4C5A, Data4: [8]byte{0x95, 0x2C, 0xD8, 0xF1, 0xB9, 0x2D, 0x05, 0x74}}
+
+func terminateCheckView(t *testing.T, view nativeView) {
+	t.Helper()
+	v := view.(*windowsView)
+	err := application.InvokeSyncWithError(func() error {
+		method, err := windows.UTF16PtrFromString("Page.crash")
+		if err != nil {
+			return err
+		}
+		params, err := windows.UTF16PtrFromString("{}")
+		if err != nil {
+			return err
+		}
+		done := handler(v, devToolsCompletedHandlerID, func(uintptr, *com[unknownMethods]) {})
+		return v.webView.call(v.webView.methods.callDevToolsProtocolMethod, ptr(method), ptr(params), done)
+	})
+	if err != nil {
+		t.Fatalf("crashing WebView2 renderer: %v", err)
+	}
 }

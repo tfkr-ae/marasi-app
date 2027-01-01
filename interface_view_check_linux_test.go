@@ -7,6 +7,7 @@ import (
 	"errors"
 	"image/png"
 	"os/exec"
+	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -40,4 +41,12 @@ func colourAt(x, y float64) (string, error) {
 		}
 	}
 	return "", errors.New("the page isn't on the screen")
+}
+
+func terminateCheckView(t *testing.T, view nativeView) {
+	t.Helper()
+	v := view.(*linuxView)
+	application.InvokeSync(func() {
+		webkit_web_view_terminate_web_process(v.view)
+	})
 }

@@ -13,6 +13,6 @@ import (
 // build is for tests only.
 const interfaceViewKind = "frame"
 
-func openNativeView(application.Window, string, string, func(string)) (nativeView, error) {
+func openNativeView(application.Window, string, string, func(string), func()) (nativeView, error) {
 	return nil, errors.New("this build has no views")
 }

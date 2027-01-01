@@ -92,7 +92,7 @@ final class InterfaceViews {
         return true;
     }
 
-    private static void answer(JavaScriptReplyProxy reply, String id, String what, String value) {
+    private static void answer(JavaScriptReplyProxy reply, String id, String what, Object value) {
         try {
             reply.postMessage(new JSONObject().put("view", id).put(what, value).toString());
         } catch (JSONException e) {
@@ -120,9 +120,13 @@ final class InterfaceViews {
                 return true;
             }
 
-            // Else Android ends the app with it.
+            // Else Android ends the app with it. Tear down the dead WebView on
+            // the UI thread and notify the page so it can recover.
             @Override
             public boolean onRenderProcessGone(WebView of, RenderProcessGoneDetail detail) {
+                if (open.get(id) != pane) return true;
+                close(id, false);
+                answer(reply, id, "terminated", true);
                 return true;
             }
         });
@@ -157,8 +161,9 @@ final class InterfaceViews {
         try {
             JSONObject place = new JSONObject(text);
             double page = place.getDouble("page");
-            if (page <= 0) return;
-            double scale = app.getWidth() / page;
+            int appWidth = app.getWidth();
+            if (page <= 0 || appWidth <= 0) return;
+            double scale = appWidth / page;
             double x = place.getDouble("x"), y = place.getDouble("y");
             double width = place.getDouble("width"), height = place.getDouble("height");
             if (width > 0 && height > 0) {
@@ -189,11 +194,17 @@ final class InterfaceViews {
     }
 
     private void close(String id) {
+        close(id, true);
+    }
+
+    private void close(String id, boolean terminateProcess) {
         Pane pane = open.remove(id);
         if (pane == null) return;
+        pane.reply = null;
         container.removeView(pane);
         // A stuck one wouldn't end by itself, and its profile is used again.
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER)
+        if (terminateProcess
+                && WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER)
                 && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)) {
             WebViewRenderProcess process = WebViewCompat.getWebViewRenderProcess(pane.view);
             if (process != null) process.terminate();

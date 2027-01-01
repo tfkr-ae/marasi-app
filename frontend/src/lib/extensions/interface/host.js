@@ -51,8 +51,9 @@ function portOver(send) {
  * (relay.js), whose word the interface can't fake. `presses` is the port for
  * the keys pressed in it (sdk/presses.js).
  */
-export function hostInterface(element, { views, documentWith, inner, open, onStop, onStuck = () => {}, onTab = () => {}, env = {} }) {
+export function hostInterface(element, { views, documentWith, inner, open, onStop, onTerminated = null, onStuck = () => {}, onTab = () => {}, env = {} }) {
   const doc = env.doc ?? document;
+  const win = env.win ?? (typeof window !== "undefined" ? window : null);
   const key = crypto.getRandomValues(new Uint32Array(4)).join("");
   const asking = new Map();
   let asked = 0;
@@ -68,7 +69,14 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
   const link = portOver((message) => wire.say({ link: message }));
   const presses = portOver(() => {});
 
-  const view = views.open({ id: key, element, page: documentWith(key), hear: (text) => wire.hear(text), fail: (why) => stop(`Interface not opened: ${why}`) });
+  const view = views.open({
+    id: key,
+    element,
+    page: documentWith(key),
+    hear: (text) => wire.hear(text),
+    fail: (why) => stop(`Interface not opened: ${why}`),
+    terminated: handleTerminated,
+  });
   // What is said before the view's page listens would be lost.
   let early = [];
   const wire = createWire(key, { send: (text) => (early ? early.push(text) : view.say(text)), receive });
@@ -107,6 +115,11 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
     onStuck(now);
   }
   let pinged = 0;
+  function sendPing() {
+    // The SDK answers, in the interface's own frame: the browser may run that
+    // in another process than the page around it.
+    if (bridge) link.port.postMessage({ ping: ++pinged });
+  }
   const pings = setInterval(() => {
     // A browser may let both sleep while the window is out of sight.
     if (doc.hidden) {
@@ -115,20 +128,47 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
     }
     if (missed >= (shown ? (bridge ? MISSED.shown : MISSED.loading) : MISSED.hidden)) setStuck(true);
     missed += 1;
-    // The SDK answers, in the interface's own frame: the browser may run that
-    // in another process than the page around it.
-    if (bridge) link.port.postMessage({ ping: ++pinged });
+    sendPing();
   }, PING_MS);
 
+  // On foreground resume, re-sync native placement immediately and probe
+  // liveness right away instead of waiting for delayed interval ticks.
+  function onResume() {
+    if (closed || doc.hidden) return;
+    place.refresh();
+    if (shown) {
+      if (bridge) {
+        missed = 1;
+        sendPing();
+      } else {
+        missed = 0;
+      }
+    }
+  }
+  const onVisibility = () => {
+    if (!doc.hidden) onResume();
+  };
+  doc.addEventListener?.("visibilitychange", onVisibility);
+  win?.addEventListener?.("pageshow", onResume);
+
   let gone = null;
-  function close() {
+  function close(immediate = false) {
     if (closed) return;
     closed = true;
     clearInterval(pings);
+    doc.removeEventListener?.("visibilitychange", onVisibility);
+    win?.removeEventListener?.("pageshow", onResume);
     targetEl.removeEventListener("focus", onFocus);
     place.stop();
     if (focused) view.blur();
     bridge?.close();
+    if (immediate) {
+      // The renderer process is already gone; drain the bridge immediately so
+      // persisted stores flush without waiting for a pagehide that cannot come.
+      link.deliver({ end: true });
+      end();
+      return;
+    }
     wire.say({ close: true });
     // What the interface sends as it goes ends with its link's last word.
     gone = setTimeout(end, bridge && !stuck ? LEAVING_MS : 0);
@@ -141,6 +181,12 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
     if (closed) return;
     close();
     onStop(why);
+  }
+  function handleTerminated() {
+    if (closed) return;
+    close(true);
+    if (onTerminated) onTerminated();
+    else onStop("Interface stopped");
   }
 
   function answers() {
@@ -178,8 +224,12 @@ export function hostInterface(element, { views, documentWith, inner, open, onSto
   return {
     /** Whether it is on screen. */
     show(now) {
-      if (shown !== now) missed = 0;
+      const changed = shown !== now;
       shown = now;
+      if (changed && now) {
+        missed = bridge ? Math.min(missed, 1) : 0;
+        if (bridge && !doc.hidden) sendPing();
+      }
       if (!now && focused) view.blur();
       place.show(now);
     },

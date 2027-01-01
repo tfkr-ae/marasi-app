@@ -5,6 +5,8 @@ package main
 import (
 	"errors"
 	"math"
+	"syscall"
+	"testing"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -68,4 +70,22 @@ func colourAt(x, y float64) (string, error) {
 	draw(into, cgRect{Size: cgSize{1, 1}}, part)
 	release(into)
 	return colourName(pixel[0], pixel[1], pixel[2]), nil
+}
+
+func terminateCheckView(t *testing.T, view nativeView) {
+	t.Helper()
+	v := view.(*appleView)
+	pid := application.InvokeSyncWithResult(func() int32 {
+		const sel = "_webProcessIdentifier"
+		if !objc.Send[bool](v.view, objc.RegisterName("respondsToSelector:"), objc.RegisterName(sel)) {
+			return 0
+		}
+		return objc.Send[int32](v.view, objc.RegisterName(sel))
+	})
+	if pid <= 0 {
+		t.Skip("WKWebView does not expose _webProcessIdentifier on this macOS")
+	}
+	if err := syscall.Kill(int(pid), syscall.SIGKILL); err != nil {
+		t.Fatalf("killing WebContent process %d: %v", pid, err)
+	}
 }
