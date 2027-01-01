@@ -6,7 +6,7 @@
 // The state is a plain object; each `with…` function returns a new one, and
 // `openingScreen` turns it into what the screen renders.
 
-import { codeIDs } from "./errorCodes.js";
+import { codeCause, codeIDs } from "./errorCodes.js";
 
 // The open's steps in order. `running` is the label while the step runs,
 // `failed` the label once it failed, when it differs from `label`.
@@ -78,6 +78,7 @@ export function openingFor({ name, path = null, current = null, scratchpad = fal
     current,
     recents: [],
     step: 0,
+    backingUp: false,
     upgrade: null,
     waitingFor: [],
     part: 0,
@@ -88,10 +89,11 @@ export function openingFor({ name, path = null, current = null, scratchpad = fal
 
 /**
  * Feeds one of the service's project.* events (`name`, its `data`):
- * project.opening, .upgrading, .waiting, .opened and .opening_failed. Events
- * for another project are ignored; an open by name takes its path from the
- * first event for a project of that name. Steps only move forward, and
- * nothing but the failure's reason is taken once the open has ended.
+ * project.opening, .backing_up, .upgrading, .waiting, .opened and
+ * .opening_failed. Events for another project are ignored; an open by name
+ * takes its path from the first event for a project of that name. Steps only
+ * move forward, and nothing but the failure's reason is taken once the open
+ * has ended.
  */
 export function withProjectEvent(state, name, data) {
   const project = typeof data?.project === "string" ? data.project : null;
@@ -105,16 +107,23 @@ export function withProjectEvent(state, name, data) {
   switch (name) {
     case "project.opening":
       return { ...logged, step: at("open") };
+    case "project.backing_up":
+      return {
+        ...logged,
+        step: at("upgrade"),
+        backingUp: state.step <= stepIndex.upgrade && !state.upgrade ? true : state.backingUp,
+      };
     case "project.upgrading":
       return {
         ...logged,
         step: at("upgrade"),
+        backingUp: false,
         upgrade: { file: data.migration, applied: data.applied, total: data.total },
       };
     case "project.waiting":
-      return { ...logged, step: at("wait"), waitingFor: data.waiting_for ?? [] };
+      return { ...logged, step: at("wait"), backingUp: false, waitingFor: data.waiting_for ?? [] };
     case "project.opened":
-      return { ...logged, step: at("load") };
+      return { ...logged, step: at("load"), backingUp: false };
     case "project.opening_failed":
       return logged;
     default:
@@ -157,22 +166,57 @@ export function withSwitched(state) {
   return {
     ...state,
     step: Math.max(state.step, stepIndex.load),
+    backingUp: false,
     current: { name: state.name, path: state.path },
   };
 }
 
+// Trims a coded error's cause and drops bare HTTP status fallbacks (e.g. "HTTP 500").
+function cleanCause(cause) {
+  const trimmed = String(cause ?? "").trim();
+  if (!trimmed || /^HTTP \d{3}$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+// Extracts a concise schema version line from Marasi's newer_marasi_required cause.
+function newerVersionDetail(cause) {
+  const match = /its database is version (\d+), and this build supports up to (\d+)/i.exec(cause ?? "");
+  return match ? `Database version ${match[1]}; this Marasi supports up to version ${match[2]}.` : null;
+}
+
 /**
  * Records that the open failed with `error`, as the service client reports
- * it. A locked project (the `project_locked` code: another Marasi owns it)
- * fails the Lock step; any other error fails the step that was running.
+ * it. A locked project (`project_locked`) fails Lock, a newer schema
+ * (`newer_marasi_required`) fails Open, a failed migration or pre-upgrade
+ * backup (`project_upgrade_failed`) fails Upgrade, and any other error fails
+ * the step that was running.
  */
 export function withFailed(state, error) {
   const text = String(error ?? "");
   const locked = codeIDs(text, "project_locked") !== null;
+  const newerMarasi = !locked && codeIDs(text, "newer_marasi_required") !== null;
+  const upgradeFailed = !locked && !newerMarasi && codeIDs(text, "project_upgrade_failed") !== null;
+
+  let step = Math.min(state.step, stepIndex.load);
+  let failure = { kind: "other", error: text };
+  if (locked) {
+    step = stepIndex.lock;
+    failure = { kind: "locked", error: text };
+  } else if (newerMarasi) {
+    step = stepIndex.open;
+    const detail = newerVersionDetail(cleanCause(codeCause(text, "newer_marasi_required")));
+    failure = { kind: "newer-marasi", error: text, ...(detail ? { detail } : {}) };
+  } else if (upgradeFailed) {
+    step = stepIndex.upgrade;
+    const detail = cleanCause(codeCause(text, "project_upgrade_failed"));
+    failure = { kind: "upgrade-failed", error: text, ...(detail ? { detail } : {}) };
+  }
+
   return {
     ...state,
-    step: locked ? stepIndex.lock : Math.min(state.step, stepIndex.load),
-    failure: { kind: locked ? "locked" : "other", error: text },
+    step,
+    backingUp: false,
+    failure,
     // Details ends with the error, as returned.
     log: [...state.log, text],
   };
@@ -242,11 +286,12 @@ const isProject = (recent, name, path) =>
 /** Everything the opening screen renders. */
 export function openingScreen(state) {
   const { failure } = state;
+  const backingUp = !failure && state.step === stepIndex.upgrade && Boolean(state.backingUp) && !state.upgrade;
   const steps = openSteps.map(({ id, label, running, failed }, i) => {
     let mark = "todo";
     if (i === state.step) mark = failure ? "failed" : "current";
     else if (i < state.step) mark = "done";
-    if (mark === "current") return { id, label: running, mark };
+    if (mark === "current") return { id, label: id === "upgrade" && backingUp ? "Backing up" : running, mark };
     if (mark === "failed") return { id, label: failed ?? label, mark };
     return { id, label, mark };
   });
@@ -256,7 +301,22 @@ export function openingScreen(state) {
   if (failure?.kind === "locked") {
     const project = state.scratchpad ? "The scratchpad" : "The project";
     sentence = `${project} is opened by another instance.`;
+  } else if (failure?.kind === "newer-marasi") {
+    const project = state.scratchpad ? "The scratchpad" : "This project";
+    sentence = `${project} was opened in a newer version of Marasi. Update Marasi to open it.`;
+  } else if (failure?.kind === "upgrade-failed") {
+    const detail = failure.detail ?? "";
+    if (/database restored to pre-upgrade state/i.test(detail)) {
+      sentence = "Couldn't upgrade the project database. Your database was restored to its pre-upgrade state.";
+    } else if (/could not restore pre-upgrade backup/i.test(detail)) {
+      sentence = "Couldn't upgrade the project database, and automatic restore failed. An untouched backup copy was kept on disk.";
+    } else if (/backing up database before upgrade/i.test(detail)) {
+      sentence = "Couldn't back up the project database before upgrading. No changes were made.";
+    } else {
+      sentence = "Couldn't upgrade the project database.";
+    }
   } else if (failure) sentence = "Couldn't open the project.";
+  else if (backingUp) sentence = "Backing up the database before upgrading. Keep Marasi open.";
   else if (loading) sentence = `Loading ${part.toLowerCase()}.`;
   else if (state.step === stepIndex.wait && state.waitingFor.length) {
     sentence = `Waiting for ${state.waitingFor.map(waitName).join(", ")}.`;
@@ -269,6 +329,7 @@ export function openingScreen(state) {
     switchable: !failure,
     steps,
     sentence,
+    backingUp,
     upgrade: !failure && state.step === stepIndex.upgrade ? state.upgrade : null,
     load: {
       part,
@@ -277,8 +338,15 @@ export function openingScreen(state) {
     },
     failure,
     // Stay in names the project still open, if any; only a locked project
-    // may open on a retry, once the other Marasi lets it go.
-    actions: failure ? { stayIn: state.current?.name ?? null, tryAgain: failure.kind === "locked" } : null,
+    // may open on a retry, once the other Marasi lets it go; a newer schema
+    // offers Connections to update Marasi.
+    actions: failure
+      ? {
+          stayIn: state.current?.name ?? null,
+          tryAgain: failure.kind === "locked",
+          ...(failure.kind === "newer-marasi" ? { connections: true } : {}),
+        }
+      : null,
     // With no project open (at startup) there's nothing to stay in, so the
     // list is the way forward.
     choicesLabel: state.current === null ? "Open a project instead" : "Open another project",

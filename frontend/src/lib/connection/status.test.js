@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   filePickerShown,
+  openingUpdateAction,
   pagesHeld,
   phaseLabel,
   phaseTone,
@@ -161,4 +162,9 @@ test("the start screen offers the app's update without a connection: a known one
   assert.equal(startupUpdateAction({ phase: "starting" }, idle), null);
   assert.equal(startupUpdateAction({ phase: "failed" }, { Status: "unavailable" }), null);
   assert.equal(startupUpdateAction({ phase: "failed" }, known, { mobile: true }), null);
+
+  assert.equal(openingUpdateAction(known), "open");
+  assert.equal(openingUpdateAction(idle), "check");
+  assert.equal(openingUpdateAction({ Status: "unavailable" }), null);
+  assert.equal(openingUpdateAction(known, { mobile: true }), null);
 });

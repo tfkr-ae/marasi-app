@@ -10,6 +10,7 @@ import { folderOf } from "./projectNames.js";
 
 const projectEvents = [
   "project.opening",
+  "project.backing_up",
   "project.upgrading",
   "project.waiting",
   "project.opened",

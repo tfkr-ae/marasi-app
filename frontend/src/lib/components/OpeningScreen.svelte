@@ -3,11 +3,14 @@
 	// the way forward when it can't. It renders only what lib/openProgress.js
 	// returns for the open; the layout shows it over the app and handles the
 	// choices: `stay`, `retry`, `open` (detail: the picked project's path),
-	// `browse` (the native file picker, local connection only) and `switch`
-	// (choose another project while this one opens).
+	// `browse` (the native file picker, local connection only), `switch`
+	// (choose another project while this one opens), `connections` (open
+	// Connections to update Marasi), and `checkUpdates` (check/open app update).
 	import { createEventDispatcher } from "svelte";
 	import { modeCurrent, ProgressBar } from "@skeletonlabs/skeleton";
 	import {
+		AlertTriangle,
+		ArrowUpCircle,
 		Check,
 		ChevronDown,
 		ChevronRight,
@@ -24,6 +27,10 @@
 	export let state;
 	/** The native file picker shows (the local connection). */
 	export let browse = true;
+	/** App update action when newer_marasi_required fails: "open" | "check" | null. */
+	export let updateAction = null;
+	/** Whether an app update check is currently running. */
+	export let checkingUpdate = false;
 
 	const dispatch = createEventDispatcher();
 	$: screen = openingScreen(state);
@@ -56,9 +63,13 @@
 			<div class="min-w-0">
 				<h1 class="flex items-center gap-1.5 text-base font-bold">
 					{#if screen.failure?.kind === "locked"}
-						<Lock size={14} class="text-error-600 dark:text-error-400" aria-label="Locked" />
+						<Lock size={14} class="shrink-0 text-error-600 dark:text-error-400" aria-label="Locked" />
+					{:else if screen.failure?.kind === "newer-marasi"}
+						<ArrowUpCircle size={14} class="shrink-0 text-error-600 dark:text-error-400" aria-hidden="true" />
+					{:else if screen.failure?.kind === "upgrade-failed"}
+						<AlertTriangle size={14} class="shrink-0 text-error-600 dark:text-error-400" aria-hidden="true" />
 					{/if}
-					{screen.project.name}
+					<span class="truncate">{screen.project.name}</span>
 				</h1>
 				{#if screen.project.path}
 					<p class="truncate font-mono text-2xs text-dim-60" title={screen.project.path}>
@@ -76,6 +87,7 @@
 					aria-current={step.mark === "current" || step.mark === "failed" ? "step" : undefined}
 				>
 					<span
+						aria-hidden="true"
 						class="relative z-10 flex h-5 w-5 shrink-0 items-center justify-center text-3xs font-bold
 						{step.mark === 'failed'
 							? 'bg-error-500 text-white'
@@ -85,7 +97,7 @@
 									? 'ring-2 ring-primary-500 bg-surface-50 dark:bg-surface-800'
 									: 'bg-surface-300 dark:bg-surface-600'}"
 					>
-						{#if step.mark === "failed"}!{:else if step.mark === "done"}<Check size={12} />{/if}
+						{#if step.mark === "failed"}!{:else if step.mark === "done"}<Check size={12} aria-hidden="true" />{/if}
 					</span>
 					<span
 						class="text-sm leading-5 {step.mark === 'current' || step.mark === 'failed'
@@ -113,10 +125,29 @@
 		</ol>
 
 		<div class="mt-5 min-h-16 text-sm">
-			<p>{screen.sentence}</p>
+			<div aria-live="polite">
+				<p class="break-words text-pretty" data-testid="opening-sentence">{screen.sentence}</p>
+				{#if screen.failure?.detail}
+					{#if screen.failure.kind === "upgrade-failed"}
+						<p
+							class="mt-2 border-l-2 border-error-500 bg-surface-100 px-2.5 py-2 text-xs text-dim-80 break-words select-text dark:bg-surface-800"
+							data-testid="opening-failure-detail"
+						>
+							{screen.failure.detail}
+						</p>
+					{:else}
+						<p
+							class="mt-1 text-xs text-dim-60 tabular-nums"
+							data-testid="opening-failure-detail"
+						>
+							{screen.failure.detail}
+						</p>
+					{/if}
+				{/if}
+			</div>
 			{#if screen.upgrade}
 				<div class="mt-3"><ProgressBar {...bar} /></div>
-				<p class="mt-1 font-mono text-xs text-dim-60">
+				<p class="mt-1 font-mono text-xs text-dim-60 tabular-nums">
 					{screen.upgrade.file} · {screen.upgrade.applied}/{screen.upgrade.total}
 				</p>
 			{:else if screen.load.part}
@@ -124,13 +155,37 @@
 					<ProgressBar {...bar} value={screen.load.done} max={screen.load.total} />
 				</div>
 			{:else if screen.failure}
+				{#if screen.actions?.connections}
+					<div class="mt-3 flex flex-wrap gap-2">
+						<button
+							type="button"
+							class={positive}
+							data-testid="opening-connections"
+							on:click={() => dispatch("connections")}
+						>
+							Connections…
+						</button>
+						{#if updateAction}
+							<button
+								type="button"
+								class={neutral}
+								disabled={checkingUpdate}
+								data-testid="opening-update"
+								on:click={() => dispatch("checkUpdates")}
+							>
+								{checkingUpdate ? "Checking…" : updateAction === "open" ? "Update app…" : "Check for updates…"}
+							</button>
+						{/if}
+					</div>
+				{/if}
 				<p class="mt-4 text-xs text-dim-60">{screen.choicesLabel}</p>
 				<!-- The list scrolls so the buttons and Details stay on screen. -->
 				<div class="mt-1 border-y border-surface-300 dark:border-surface-600">
-					<ul class="max-h-48 overflow-y-auto">
+					<ul class="max-h-48 overflow-y-auto overscroll-contain">
 						{#each screen.choices as choice (choice.path)}
 							<li>
 								<button
+									type="button"
 									class="flex w-full items-baseline gap-3 px-2 py-1.5 text-left text-sm hover:bg-primary-500/10 {picked ===
 									choice.path
 										? '!bg-primary-500/20'
@@ -139,18 +194,19 @@
 									aria-pressed={picked === choice.path}
 									on:click={() => (picked = choice.path)}
 								>
-									<span class="font-medium">{choice.name}</span>
-									<span class="ml-auto text-xs text-dim-60">{choice.opened}</span>
+									<span class="min-w-0 truncate font-medium">{choice.name}</span>
+									<span class="ml-auto shrink-0 text-xs text-dim-60">{choice.opened}</span>
 								</button>
 							</li>
 						{/each}
 					</ul>
 					{#if browse}
 						<button
+							type="button"
 							class="flex w-full items-center gap-2 border-t border-surface-200 px-2 py-1.5 text-left text-sm text-dim-80 hover:bg-primary-500/10 dark:border-surface-700"
 							on:click={() => dispatch("browse")}
 						>
-							<FolderOpen size={14} /> Browse…
+							<FolderOpen size={14} aria-hidden="true" /> Browse…
 						</button>
 					{/if}
 				</div>
@@ -161,38 +217,49 @@
 
 		{#if screen.actions}
 			<footer class="mt-4 flex flex-wrap justify-end gap-2">
-				<button class={neutral} on:click={() => dispatch("stay")}>
+				<button type="button" class={neutral} on:click={() => dispatch("stay")}>
 					{screen.actions.stayIn ? `Stay in ${screen.actions.stayIn}` : "Back"}
 				</button>
 				{#if screen.actions.tryAgain}
-					<button class={neutral} on:click={() => dispatch("retry")}>
-						<RotateCw size={14} /><span>Try again</span>
+					<button type="button" class={neutral} on:click={() => dispatch("retry")}>
+						<RotateCw size={14} aria-hidden="true" /><span>Try again</span>
 					</button>
 				{/if}
 				<!-- With no recent project left to pick, Open stays, disabled. -->
-				<button class={positive} disabled={!picked} on:click={() => dispatch("open", picked)}>
-					<FolderInput size={14} /><span>{picked ? `Open ${pickedName}` : "Open"}</span>
+				<button
+					type="button"
+					class={screen.actions.connections ? neutral : positive}
+					disabled={!picked}
+					on:click={() => dispatch("open", picked)}
+				>
+					<FolderInput size={14} aria-hidden="true" /><span>{picked ? `Open ${pickedName}` : "Open"}</span>
 				</button>
 			</footer>
 		{:else if screen.switchable}
 			<footer class="mt-4 flex justify-end">
-				<button class={neutral} data-testid="opening-switch-project" on:click={() => dispatch("switch")}>
+				<button
+					type="button"
+					class={neutral}
+					data-testid="opening-switch-project"
+					on:click={() => dispatch("switch")}
+				>
 					Switch project…
 				</button>
 			</footer>
 		{/if}
 
 		<button
+			type="button"
 			class="mt-6 flex items-center gap-1 text-xs text-dim-60 hover:text-dim-100"
 			aria-expanded={showLog}
 			on:click={() => (showLog = !showLog)}
 		>
-			{#if showLog}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+			{#if showLog}<ChevronDown size={12} aria-hidden="true" />{:else}<ChevronRight size={12} aria-hidden="true" />{/if}
 			Details
 		</button>
 		{#if showLog}
 			<pre
-				class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all bg-surface-100 p-2 font-mono text-2xs leading-5 dark:bg-surface-800">{screen.log.join("\n")}</pre>
+				class="mt-2 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap break-all bg-surface-100 p-2 font-mono text-2xs leading-5 select-text dark:bg-surface-800">{screen.log.join("\n")}</pre>
 		{/if}
 	</div>
 </div>

@@ -17,6 +17,7 @@ const marks = (state) => openingScreen(state).steps.map((step) => `${step.label}
 // The service's project.* events while a project opens, as [name, data].
 const target = "/Users/r/acme-portal.marasi";
 const opening = (project = target) => ["project.opening", { project }];
+const backingUp = (project = target) => ["project.backing_up", { project }];
 const upgrading = (migration, applied, total, project = target) => [
   "project.upgrading",
   { project, migration, applied, total },
@@ -41,6 +42,23 @@ test("the service starting the open means the lock is being taken and the databa
 
   assert.deepEqual(marks(state), ["Lock:done", "Opening:current", "Upgrade:todo", "Wait:todo", "Load:todo"]);
   assert.equal(openingScreen(state).sentence, "Opening the database.");
+});
+
+test("backing up before a database upgrade shows Backing up and keeps the upgrade step moving forward", () => {
+  const backing = replay(acme(), [opening(), backingUp()]);
+  const screen = openingScreen(backing);
+
+  assert.deepEqual(marks(backing), ["Lock:done", "Open:done", "Backing up:current", "Wait:todo", "Load:todo"]);
+  assert.equal(screen.backingUp, true);
+  assert.equal(screen.upgrade, null);
+  assert.equal(screen.sentence, "Backing up the database before upgrading. Keep Marasi open.");
+  assert.deepEqual(screen.log, [`project.opening project=${target}`, `project.backing_up project=${target}`]);
+
+  // Moving to upgrading clears backingUp, and a late backing_up never rewinds it.
+  const migrated = replay(backing, [upgrading("00022_pair_number.sql", 1, 2), backingUp()]);
+  assert.deepEqual(marks(migrated), ["Lock:done", "Open:done", "Upgrading:current", "Wait:todo", "Load:todo"]);
+  assert.equal(openingScreen(migrated).backingUp, false);
+  assert.deepEqual(openingScreen(migrated).upgrade, { file: "00022_pair_number.sql", applied: 1, total: 2 });
 });
 
 test("a database upgrade shows the running migration and how many of the total have applied", () => {
@@ -184,6 +202,68 @@ test("a failed upgrade fails Upgrade, and stops showing upgrade progress", () =>
 
   assert.deepEqual(marks(state), ["Lock:done", "Open:done", "Upgrade:failed", "Wait:todo", "Load:todo"]);
   assert.equal(openingScreen(state).upgrade, null);
+});
+
+test("newer_marasi_required fails Open with update guidance, schema versions and a Connections action", () => {
+  const cause = `${target}: last used by a newer version of Marasi; update Marasi to open it (its database is version 58, and this build supports up to 56)`;
+  const error = `POST /project/open: newer_marasi_required: ${cause}`;
+  const state = withFailed(replay(acme(), [opening()]), error);
+  const screen = openingScreen(state);
+
+  assert.deepEqual(marks(state), ["Lock:done", "Open:failed", "Upgrade:todo", "Wait:todo", "Load:todo"]);
+  assert.equal(screen.sentence, "This project was opened in a newer version of Marasi. Update Marasi to open it.");
+  assert.deepEqual(screen.failure, {
+    kind: "newer-marasi",
+    error,
+    detail: "Database version 58; this Marasi supports up to version 56.",
+  });
+  assert.deepEqual(screen.actions, { stayIn: "scratchpad", tryAgain: false, connections: true });
+
+  // Scratchpad at startup uses "The scratchpad" and omits detail when no version range is present.
+  const sp = withFailed(openingFor({ name: "scratchpad", scratchpad: true }), "POST /project/open: newer_marasi_required: HTTP 409");
+  assert.equal(openingScreen(sp).sentence, "The scratchpad was opened in a newer version of Marasi. Update Marasi to open it.");
+  assert.deepEqual(openingScreen(sp).failure, { kind: "newer-marasi", error: "POST /project/open: newer_marasi_required: HTTP 409" });
+  assert.deepEqual(openingScreen(sp).actions, { stayIn: null, tryAgain: false, connections: true });
+});
+
+test("project_upgrade_failed fails Upgrade and surfaces the restore outcome from codeCause", () => {
+  const restoredCause = "database upgrade failed: applying migrations: boom (database restored to pre-upgrade state)";
+  const restored = withFailed(
+    replay(acme(), [opening(), backingUp()]),
+    `POST /project/open: project_upgrade_failed: ${restoredCause}`,
+  );
+  const restoredScreen = openingScreen(restored);
+  assert.deepEqual(marks(restored), ["Lock:done", "Open:done", "Upgrade:failed", "Wait:todo", "Load:todo"]);
+  assert.equal(restoredScreen.backingUp, false);
+  assert.equal(
+    restoredScreen.sentence,
+    "Couldn't upgrade the project database. Your database was restored to its pre-upgrade state.",
+  );
+  assert.equal(restoredScreen.failure.kind, "upgrade-failed");
+  assert.equal(restoredScreen.failure.detail, restoredCause);
+  assert.deepEqual(restoredScreen.actions, { stayIn: "scratchpad", tryAgain: false });
+
+  const keptCause =
+    "database upgrade failed: foreign key check failed (could not restore pre-upgrade backup; untouched copy kept at /tmp/.marasi-upgrade-1/backup.sqlite: permission denied)";
+  const kept = withFailed(replay(acme(), [opening()]), `POST /project/open: project_upgrade_failed: ${keptCause}`);
+  assert.deepEqual(marks(kept), ["Lock:done", "Open:done", "Upgrade:failed", "Wait:todo", "Load:todo"]);
+  assert.equal(
+    openingScreen(kept).sentence,
+    "Couldn't upgrade the project database, and automatic restore failed. An untouched backup copy was kept on disk.",
+  );
+  assert.equal(openingScreen(kept).failure.detail, keptCause);
+
+  const backupCause = "database upgrade failed: backing up database before upgrade: database or disk is full";
+  const backupFailed = withFailed(replay(acme(), [opening()]), `POST /project/open: project_upgrade_failed: ${backupCause}`);
+  assert.equal(
+    openingScreen(backupFailed).sentence,
+    "Couldn't back up the project database before upgrading. No changes were made.",
+  );
+  assert.equal(openingScreen(backupFailed).failure.detail, backupCause);
+
+  const bare = withFailed(replay(acme(), [opening()]), "POST /project/open: project_upgrade_failed: HTTP 500");
+  assert.equal(openingScreen(bare).sentence, "Couldn't upgrade the project database.");
+  assert.equal("detail" in openingScreen(bare).failure, false);
 });
 
 // Recent projects as the project store lists them from the service's
