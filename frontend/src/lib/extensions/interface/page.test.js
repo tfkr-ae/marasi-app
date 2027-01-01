@@ -3,9 +3,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { get, writable } from "svelte/store";
+import { messageBody } from "../../httpHighlight.js";
+import { canPrettify, prettify as formatBody } from "../../prettify/formatters.js";
 import { timed } from "../../testTime.js";
 import { fileNameOf, webAddress } from "./address.js";
+import { editor } from "./sdk/parts/editor.js";
 import { openInterface, refusalOf } from "./testKit.js";
+
+async function fakePrettify(text, { from = 0, format, signal } = {}) {
+  signal?.throwIfAborted();
+  const body = format === undefined ? messageBody(text) : { from, format };
+  if (!canPrettify(body.format)) return text;
+  const changed = formatBody(text.slice(body.from), body.format);
+  return text.slice(0, body.from) + changed;
+}
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 const PAIR = { type: "pair", id: "0190b5c0-0000-7000-8000-000000000001" };
@@ -38,7 +49,9 @@ async function openOnPage({ used = true, shown = true, follow, ...options } = {}
     followerFor: (toasts) => async (open, still) => (follow ? follow(open, still, toasts) : still() && Boolean(did.push(["open", open]))),
     copyText: async (text) => void did.push(["copy", text]),
     saveFile: async (...args) => (did.push(["save", ...args]), "/home/r/a.txt"),
+    openFile: async (...args) => (did.push(["open_file", ...args]), { name: "rules.json", content_base64: Buffer.from('{"ok":true}').toString("base64") }),
     openLink: async (address) => void did.push(["link", address]),
+    prettify: fakePrettify,
   };
   const now = { used, shown };
   const kit = await openInterface({ app: { page }, isShown: () => now.shown, wasUsed: async () => now.used, ...options });
@@ -179,4 +192,138 @@ test("a file's name is only a name, and shows as it is", () => {
   for (const [name, safe] of Object.entries(names)) assert.equal(fileNameOf(name), safe);
   const long = fileNameOf(`${"x".repeat(400)}.csv`);
   assert.ok(long.length <= 200 && long.endsWith(".csv"));
+});
+
+test("open_file needs a click, enforces limits and options, and returns bytes or null", async (t) => {
+  const kit = await openOnPage();
+  t.after(kit.close);
+
+  for (const now of [{ used: false, shown: true }, { used: true, shown: false }]) {
+    Object.assign(kit.now, now);
+    assert.equal((await refusalOf(kit.marasi.ui.open_file())).code, "needs_click");
+  }
+  Object.assign(kit.now, { used: true, shown: true });
+
+  // Validation before invoking the picker.
+  assert.equal((await refusalOf(kit.marasi.ui.open_file({ max_bytes: 0 }))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.ui.open_file({ max_bytes: 20 * 1024 * 1024 + 1 }))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.ui.open_file({ accept: ["../etc/passwd"] }))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.ui.open_file({ extra: true }))).code, "invalid_argument");
+  assert.deepEqual(kit.did, []);
+
+  // Successful open returns Uint8Array and sanitized base name.
+  const picked = await kit.marasi.ui.open_file({ accept: [".json", ".pem"], max_bytes: 1024 });
+  assert.equal(picked.name, "rules.json");
+  assert.ok(picked.data instanceof Uint8Array);
+  assert.equal(new TextDecoder().decode(picked.data), '{"ok":true}');
+  assert.deepEqual(kit.did, [["open_file", "Open File", [".json", ".pem"], 1024]]);
+
+  // Cancelled picker returns null.
+  kit.page.openFile = async () => null;
+  assert.equal(await kit.marasi.ui.open_file(), null);
+
+  // Oversized file refuses with file_too_large.
+  kit.page.openFile = async () => {
+    throw new Error("file_too_large: big.bin exceeds the 10 byte limit");
+  };
+  assert.equal((await refusalOf(kit.marasi.ui.open_file({ max_bytes: 10 }))).code, "file_too_large");
+
+  // Only one open_file picker may be active at a time.
+  let finish;
+  kit.page.openFile = () => new Promise((resolve) => (finish = resolve));
+  const first = kit.marasi.ui.open_file();
+  await kit.marasi.log("in order");
+  assert.equal((await refusalOf(kit.marasi.ui.open_file())).code, "busy");
+  finish(null);
+  assert.equal(await first, null);
+});
+
+test("confirm needs a click, escapes text, prefixes the rig name, and resolves the choice", async (t) => {
+  const kit = await openOnPage();
+  t.after(kit.close);
+
+  for (const now of [{ used: false, shown: true }, { used: true, shown: false }]) {
+    Object.assign(kit.now, now);
+    assert.equal((await refusalOf(kit.marasi.ui.confirm({ title: "Clear", message: "Delete all?" }))).code, "needs_click");
+  }
+  Object.assign(kit.now, { used: true, shown: true });
+
+  assert.equal((await refusalOf(kit.marasi.ui.confirm({ title: " ", message: "x" }))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.ui.confirm({ title: "x" }))).code, "invalid_argument");
+
+  const asking = kit.marasi.ui.confirm({
+    title: "<b>Clear</b>",
+    message: "<img src=x onerror=alert(1)>",
+    confirm_label: "Clear all",
+    cancel_label: "Keep",
+    destructive: true,
+  });
+  await kit.marasi.log("in order");
+  const modal = get(kit.page.modalStore)[0];
+  assert.equal(modal.type, "confirm");
+  assert.equal(modal.title, "Archive: &lt;b&gt;Clear&lt;/b&gt;");
+  assert.equal(modal.body, "&lt;img src=x onerror=alert(1)&gt;");
+  assert.equal(modal.buttonTextConfirm, "Clear all");
+  assert.equal(modal.buttonTextCancel, "Keep");
+  assert.match(modal.modalClasses, /border-l-error-500/);
+
+  // A second confirm while one is open is refused.
+  assert.equal((await refusalOf(kit.marasi.ui.confirm({ title: "Another", message: "No" }))).code, "busy");
+
+  modal.response(true);
+  kit.page.modalStore.close(modal.id);
+  assert.equal(await asking, true);
+
+  // Dismissing without confirming resolves false.
+  const second = kit.marasi.ui.confirm({ title: "Reset", message: "Reset state?" });
+  await kit.marasi.log("in order");
+  const modal2 = get(kit.page.modalStore)[0];
+  kit.page.modalStore.close(modal2.id);
+  assert.equal(await second, false);
+});
+
+test("prettify formats HTTP messages and code off-thread and caps input size", async (t) => {
+  const kit = await openOnPage();
+  t.after(kit.close);
+
+  const jsonRes = await kit.marasi.ui.prettify('{"a":1,"b":[2,3]}', { kind: "json" });
+  assert.equal(jsonRes.changed, true);
+  assert.equal(jsonRes.text, '{\n  "a": 1,\n  "b": [\n    2,\n    3\n  ]\n}');
+
+  const unchanged = await kit.marasi.ui.prettify(jsonRes.text, { kind: "json" });
+  assert.deepEqual(unchanged, { text: jsonRes.text, changed: false });
+
+  const httpRaw = 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}';
+  const httpRes = await kit.marasi.ui.prettify(httpRaw, { kind: "http-response" });
+  assert.equal(httpRes.changed, true);
+  assert.ok(httpRes.text.startsWith("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"));
+  assert.ok(httpRes.text.includes('\n  "ok": true\n'));
+
+  assert.equal((await refusalOf(kit.marasi.ui.prettify("x", { kind: "rust" }))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.ui.prettify("a".repeat(2 * 1024 * 1024 + 1), { kind: "json" }))).code, "too_large");
+});
+
+test("opt-in editor throws without editor bundle and consumes factory when injected", async (t) => {
+  const kit = await openOnPage();
+  t.after(kit.close);
+
+  assert.throws(() => kit.marasi.ui.create_editor({}), { code: "editor_not_enabled" });
+  assert.throws(() => kit.marasi.ui.create_diff({}, { left: "", right: "" }), { code: "editor_not_enabled" });
+
+  // Simulate innerDocument injecting the opt-in editor factory before sdk runs.
+  const calls = [];
+  const win = {};
+  Object.defineProperty(win, "__marasiEditorFactory", {
+    value: {
+      create_editor: (...args) => (calls.push(["editor", args]), { get_value: () => "ok" }),
+      create_diff: (...args) => (calls.push(["diff", args]), { destroy() {} }),
+    },
+    configurable: true,
+    enumerable: false,
+  });
+  const { ui } = editor(null, win);
+  assert.equal("__marasiEditorFactory" in win, false);
+  assert.equal(ui.create_editor("el", { lang: "json" }).get_value(), "ok");
+  ui.create_diff("el", { left: "a", right: "b" });
+  assert.deepEqual(calls.map(([kind]) => kind), ["editor", "diff"]);
 });

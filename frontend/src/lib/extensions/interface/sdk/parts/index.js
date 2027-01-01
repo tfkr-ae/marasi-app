@@ -2,6 +2,8 @@
 // (../../parts/index.js). A part is `(link, win, given) => methods`, and gets
 // the link to the app (link.js), the interface's window, and what its document
 // came with, `{key, theme}`, with `presses` (../presses.js). Parts can share a namespace, such as `ui`.
+import { back } from "./back.js";
+import { editor } from "./editor.js";
 import { look } from "./look.js";
 import { own } from "./own.js";
 import { page } from "./page.js";
@@ -23,8 +25,10 @@ export const PARTS = [
   // The app's look.
   look,
 
-  // The app's page: toasts, navigation, files and links.
+  // The app's page: toasts, navigation, files, confirmations, prettify, back and opt-in editor.
   page,
+  back,
+  editor,
 
   // The researcher's shortcuts.
   shortcuts,

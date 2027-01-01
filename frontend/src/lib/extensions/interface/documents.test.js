@@ -52,3 +52,11 @@ test("the app's own page in a view has the policy before anything else", () => {
   assert.equal(attr(elements(view, "meta")[1], "content"), POLICY);
   assert.deepEqual(elements(view, "script").map((s) => [attr(s, "data-key"), s.childNodes[0].value]), [["k", 'relay("\\x3C/script>")']]);
 });
+
+test("the opt-in editor bundle is injected only when provided, before the SDK and rig code", () => {
+  const plain = parse(inside({ html: "<script>rig()</script>", sdk: "sdk()" }));
+  assert.deepEqual(elements(plain, "script").map((s) => s.childNodes[0].value), ["sdk()", "rig()"]);
+
+  const withEditor = parse(inside({ html: "<script>rig()</script>", sdk: "sdk()", editor: 'editor("</script><!--")' }));
+  assert.deepEqual(elements(withEditor, "script").map((s) => s.childNodes[0].value), ['editor("\\x3C/script>\\x3C!--")', "sdk()", "rig()"]);
+});

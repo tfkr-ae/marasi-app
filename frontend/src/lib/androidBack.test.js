@@ -2,10 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { androidBack } from "./androidBack.js";
 
-function setup({ sheet = false, historyIndex = 0, path = "/" } = {}) {
+function setup({ sheet = false, askBack, historyIndex = 0, path = "/" } = {}) {
   const calls = [];
   const handled = androidBack({
     closeTop: () => (calls.push("close"), sheet),
+    askBack,
     historyIndex,
     path,
     back: () => calls.push("back"),
@@ -15,7 +16,22 @@ function setup({ sheet = false, historyIndex = 0, path = "/" } = {}) {
 }
 
 test("Back closes an open sheet before anything else", () => {
-  assert.deepEqual(setup({ sheet: true, historyIndex: 3, path: "/ledger" }), { handled: true, calls: ["close"] });
+  assert.deepEqual(setup({ sheet: true, askBack: () => true, historyIndex: 3, path: "/ledger" }), { handled: true, calls: ["close"] });
+});
+
+test("Back asks the active interface before navigating away, and falls back via leave", () => {
+  let deferred = null;
+  const result = setup({
+    askBack: (leave) => {
+      deferred = leave;
+      return true;
+    },
+    historyIndex: 2,
+    path: "/extension/abc",
+  });
+  assert.deepEqual(result, { handled: true, calls: ["close"] });
+  deferred();
+  assert.deepEqual(result.calls, ["close", "back"]);
 });
 
 test("with no sheet, Back goes back a page", () => {

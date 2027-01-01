@@ -16,6 +16,7 @@
 //
 // `permission` is what the extension must have been granted, or null for none.
 // The interface's code is not trusted: a part checks every argument.
+import { back } from "./back.js";
 import { documents } from "./documents.js";
 import { launchpad } from "./launchpad.js";
 import { logbook } from "./logbook.js";
@@ -49,8 +50,9 @@ export const PARTS = [
   // The app's look.
   look,
 
-  // The app's page: toasts, navigation, files and links.
+  // The app's page: toasts, navigation, files, confirmations, prettify and links.
   page,
+  back,
 
   // The researcher's shortcuts.
   shortcuts,

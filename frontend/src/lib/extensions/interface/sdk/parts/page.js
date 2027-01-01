@@ -36,6 +36,12 @@ export const page = (link, win) => {
       copy: (text) => link.request("ui.copy", text),
       /** Asks where to save a text or bytes, straight after a click or key press. Resolves to false when cancelled. */
       save_file: (name, data) => link.request("ui.save_file", name, data),
+      /** Asks to pick a local file, straight after a click or key press. Resolves to `{name, data}` or null when cancelled. */
+      open_file: (options) => link.request("ui.open_file", options),
+      /** Shows a native confirmation modal prefixed with the rig's name, straight after a click or key press. */
+      confirm: (options) => link.request("ui.confirm", options),
+      /** Prettifies an HTTP message or code body off-thread using Marasi App's formatters. */
+      prettify: (text, options) => link.request("ui.prettify", text, options),
     },
   };
 };

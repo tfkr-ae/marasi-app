@@ -16,6 +16,14 @@ They are in a CSS layer, so any rule of yours wins. Plain elements (`body`, head
 | `m-pane-head` | A pane's title line. |
 | `m-pane-body` | The part of a pane that scrolls. |
 | `m-pad` | Room around text and fields. A table needs none. |
+| `m-splitter-h` | Vertical drag divider between side-by-side panes (horizontal resize). Set `data-dragging="true"` while dragging. Hidden when `m-panes` stacks on a narrow screen. |
+| `m-splitter-v` | Horizontal drag divider between stacked panes (vertical resize). Set `data-dragging="true"` while dragging. |
+| `m-pager` | Horizontal swipeable pane container (`scroll-snap-type: x mandatory`, `overscroll-behavior-x: contain`). Pair with `m-tabs` on a phone. |
+| `m-pager-pane` | One full-width snap pane inside `m-pager`. |
+| `m-card` | Framed surface container (`--m-panel` with a `--m-line` border) for grouped controls or detail cards. |
+| `m-chip` | Compact filter or metadata chip. Use `aria-pressed="true"` or `aria-selected="true"` when active. |
+| `m-empty` | Centered empty-state placeholder inside a pane or panel. |
+| `m-kbd` | Monospace keyboard shortcut badge. |
 
 ```html
 <div class="m-page">
@@ -44,6 +52,7 @@ They are in a CSS layer, so any rule of yours wins. Plain elements (`body`, head
 | Class | For |
 |---|---|
 | `m-btn` | A neutral button. |
+| `m-btn-sm` | With `m-btn`: compact button for dense toolbars and subbars (grows to a 36 px touch target on touch screens). |
 | `m-btn-primary` | With `m-btn`: the page's main action. |
 | `m-btn-tertiary` | With `m-btn`: test cases only. |
 | `m-icon-btn` | A square button with only an icon. Give it an `aria-label`. `aria-pressed="true"` shows it as on. |
@@ -55,7 +64,9 @@ They are in a CSS layer, so any rule of yours wins. Plain elements (`body`, head
 |---|---|
 | `m-field` | Around a label and its field. On a narrow screen the label goes above. |
 | `m-input` | A text input. |
+| `m-input-sm` | With `m-input`: compact text input for dense toolbars (36 px tall on touch screens). |
 | `m-select` | A `select`. |
+| `m-select-sm` | With `m-select`: compact `select` for dense toolbars (36 px tall on touch screens). |
 | `m-textarea` | A `textarea`. |
 | `m-checkbox` | An `input type="checkbox"`. |
 | `m-switch` | An `input type="checkbox"` that turns something on at once. Add `role="switch"`. |
@@ -165,7 +176,13 @@ Segments, tabs and rows that can be picked are one stop for Tab each. Arrow keys
 
 ## On a phone
 
-A touch screen gets taller buttons, fields, tabs and table rows, and no flash on a tap. Tabs that don't fit scroll sideways. A narrow screen stacks `m-panes` and `m-field`. To show one pane at a time instead, hide the others while `marasi.ui.theme.compact` is true.
+A touch screen gets taller buttons, fields, tabs and table rows (including compact `-sm` controls), wider splitter hit targets, and no flash on a tap. Tabs that don't fit scroll sideways. A narrow screen stacks `m-panes` and `m-field`.
+
+To let the researcher swipe horizontally between panes on a phone (such as Request, Response, and Diff), place `m-pager-pane` children inside an `m-pager` container paired with `m-tabs`:
+
+- **Sync tabs with scroll:** listen for `scroll` (or `scrollend`) on `.m-pager`, compute `Math.round(pager.scrollLeft / pager.clientWidth)`, and update `aria-selected` on the matching tab. When a tab is clicked, scroll with `pager.scrollTo({ left: index * pager.clientWidth, behavior: "smooth" })`.
+- **Avoid horizontal-scroll and selection conflicts:** keep wide tables (`m-fill` + `max-width`) or code blocks constrained inside each `m-pager-pane`, and put `overscroll-behavior-x: contain` on any inner horizontal scroller so scrolling code or dragging text selection handles does not hijack pane swiping.
+- **Step back cleanly:** register a `marasi.ui.on_back` handler while an inner detail view is open so Android Back returns to the list before leaving the rig.
 
 ## Variables
 
@@ -179,6 +196,8 @@ Use these for your own rules, and never a fixed colour: it would be wrong in the
 | `--m-field` | A field's background. |
 | `--m-text`, `--m-link` | Text and links. |
 | `--m-success-text`, `--m-warning-text`, `--m-error-text` | Coloured text that reads on the page. |
+| `--m-diff-add`, `--m-diff-del` | Diff addition and deletion line backgrounds. |
+| `--m-diff-add-text`, `--m-diff-del-text` | Diff addition and deletion text colours. |
 | `--m-font`, `--m-mono` | The two font families. |
 | `--m-text-3xs`, `--m-text-2xs`, `--m-text-xs`, `--m-text-sm`, `--m-text-base` | Text sizes. `--m-text-xs` is the page's own. |
 | `--m-scale` | The researcher's text size, 1 by default. `rem` follows it already. |

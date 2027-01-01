@@ -134,6 +134,7 @@
 	import { railOrder, railPages, saveRailOrder } from "../stores/railOrderStore.js";
 	import BottomBar from "../lib/components/BottomBar.svelte";
 	import { closeTopOverlay, isolateOverlays } from "../lib/overlayIsolation.js";
+	import { askInterfaceBack } from "../lib/extensions/interface/back.js";
 	import { kindOf, MESSAGES_MODAL } from "../lib/messages/kinds.js";
 	import GlobalMenu from "../lib/components/MarasiMenu/GlobalMenu.svelte";
 	import SelectionChefButton from "../lib/tools/cyberchef/SelectionChefButton.svelte";
@@ -762,6 +763,7 @@
 			window.marasiBack = () =>
 				androidBack({
 					closeTop: closeTopOverlay,
+					askBack: askInterfaceBack,
 					historyIndex: history.state?.["sveltekit:history"] ?? 0,
 					path: get(page).url.pathname,
 					back: () => history.back(),

@@ -20,6 +20,7 @@ const MARASI_APP_CLIENT_SCHEMA = {
         sdk: { type: "integer", description: "SDK version (1)." },
         styles: { type: "boolean", description: "Include Marasi App styles (default true)." },
         background: { type: "boolean", description: "Start hidden with the project (default false)." },
+        editor: { type: "boolean", description: "Inject the opt-in CodeMirror 6 HTTP/code editor and diff bundle (default false)." },
         rail: {
           type: "object",
           description: "App rail tile appearance.",

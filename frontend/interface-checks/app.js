@@ -125,6 +125,7 @@ export async function startApp({ cli, phone = false, env: more = {} }) {
   fs.writeFileSync(path.join(appConfig, "marasi_appconfig.yaml"), `default_address: 127.0.0.1\ndefault_port: "${proxyPort}"\n`);
 
   const outside = path.join(dir, "outside.jsonl");
+  const openFile = path.join(dir, "picked.json");
   const password = randomBytes(18).toString("base64url");
   // Go takes the config folder from XDG_CONFIG_HOME on Linux, if it is set, as
   // GitHub's runners do: without a folder of its own, every case's app shares one.
@@ -148,7 +149,7 @@ export async function startApp({ cli, phone = false, env: more = {} }) {
     const url = `http://127.0.0.1:${serverPort}`;
     let app;
     const startServer = async () => {
-      app = spawn(APP, [], { cwd: home, env: { ...env, ...more, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, MARASI_OUTSIDE_LOG: outside, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
+      app = spawn(APP, [], { cwd: home, env: { ...env, ...more, PATH: `${bin}:${process.env.PATH}`, MARASI_APP_CLI_CONFIG_DIR: config, MARASI_OUTSIDE_LOG: outside, MARASI_OPEN_FILE: openFile, WAILS_SERVER_HOST: "127.0.0.1", WAILS_SERVER_PORT: String(serverPort) } });
       for (const stream of [app.stdout, app.stderr]) stream.on("data", (chunk) => (log = (log + chunk).slice(-4000)));
       await until("the app's server", () => {
         if (app.exitCode !== null) throw new Error(`the app exited: ${log}`);
@@ -269,6 +270,11 @@ export async function startApp({ cli, phone = false, env: more = {} }) {
       },
       /** What the app opened, copied and saved, `{did, what, content}` each (open_link.go), oldest first. */
       outside: () => (fs.existsSync(outside) ? fs.readFileSync(outside, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []),
+      /** Stages `content` (string or Buffer) for `MARASI_OPEN_FILE`, or clears it when null so `ui.open_file` behaves as cancelled. */
+      stageOpenFile(content) {
+        if (content === null || content === undefined) fs.rmSync(openFile, { force: true });
+        else fs.writeFileSync(openFile, content);
+      },
       /**
        * Installs and approves a package folder, with `settings`. Resolves to
        * its id. Its interface is approved on this device too, straight in the

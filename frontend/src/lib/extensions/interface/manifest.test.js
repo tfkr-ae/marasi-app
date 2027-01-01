@@ -6,16 +6,17 @@ const entry = { ui: "assets/web/index.html", sdk: 1 };
 const read = (app, name = "Archive Tool") => interfaceOf({ name, clients: { "marasi-app": app } });
 
 test("an interface is read from the app's clients entry, with defaults for what it leaves out", () => {
-  assert.deepEqual(read({ ...entry, styles: false, background: true, rail: { label: "Archive", icon: "archive" } }), {
+  assert.deepEqual(read({ ...entry, styles: false, background: true, editor: true, rail: { label: "Archive", icon: "archive" } }), {
     problem: "",
     ui: "assets/web/index.html",
     styles: false,
     background: true,
+    editor: true,
     label: "Archive",
     title: "Archive · Archive Tool",
     icon: "archive",
   });
-  assert.deepEqual(read(entry), { problem: "", ui: "assets/web/index.html", styles: true, background: false, label: "Archive Tool", title: "Archive Tool", icon: "" });
+  assert.deepEqual(read(entry), { problem: "", ui: "assets/web/index.html", styles: true, background: false, editor: false, label: "Archive Tool", title: "Archive Tool", icon: "" });
 });
 
 test("a label shows as it is drawn, short, and beside the extension's name", () => {
@@ -46,6 +47,7 @@ test("a bad entry says which field is wrong", () => {
     [{ ...entry, sdk: 0 }, "sdk isn't a version number"],
     [{ ...entry, styles: "no" }, "styles isn't true or false"],
     [{ ...entry, background: 1 }, "background isn't true or false"],
+    [{ ...entry, editor: "yes" }, "editor isn't true or false"],
     [{ ...entry, rail: "Archive" }, "rail isn't an object"],
     [{ ...entry, rail: { label: " " } }, "rail.label isn't a name"],
     [{ ...entry, rail: { label: "\u202e\u200b" } }, "rail.label isn't a name"],

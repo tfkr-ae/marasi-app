@@ -23,6 +23,10 @@
 		--m-success-text: var(--m-success-700);
 		--m-warning-text: var(--m-warning-800);
 		--m-error-text: var(--m-error-600);
+		--m-diff-add: color-mix(in srgb, var(--m-success-500) 16%, transparent);
+		--m-diff-del: color-mix(in srgb, var(--m-error-500) 16%, transparent);
+		--m-diff-add-text: var(--m-success-700);
+		--m-diff-del-text: var(--m-error-600);
 		--m-font: system-ui;
 		--m-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 	}
@@ -40,6 +44,10 @@
 		--m-success-text: var(--m-success-500);
 		--m-warning-text: var(--m-warning-400);
 		--m-error-text: var(--m-error-400);
+		--m-diff-add: color-mix(in srgb, var(--m-success-500) 20%, transparent);
+		--m-diff-del: color-mix(in srgb, var(--m-error-500) 20%, transparent);
+		--m-diff-add-text: var(--m-success-400);
+		--m-diff-del-text: var(--m-error-400);
 	}
 
 	/* ---- The page and its text ---- */
@@ -204,6 +212,12 @@
 		--fill: var(--m-tertiary-500);
 		color: #000;
 	}
+	/* Compact button for dense toolbars and subbars (pair with m-btn). */
+	.m-btn-sm {
+		padding: 0.1875rem 0.5rem;
+		font-size: var(--m-text-xs);
+		line-height: 1.125rem;
+	}
 	.m-btn:active {
 		filter: brightness(0.9);
 		transform: scale(0.95);
@@ -277,12 +291,26 @@
 	.m-select {
 		height: 2rem;
 	}
+	/* Compact input and select for dense toolbars (pair with m-input / m-select). */
+	.m-input-sm,
+	.m-select-sm {
+		height: 1.5rem;
+		font-size: var(--m-text-2xs);
+	}
+	.m-input-sm {
+		padding: 0.125rem 0.5rem;
+	}
 	.m-select {
 		padding: 0.25rem 2rem 0.25rem 0.5rem;
 		background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
 		background-position: right 0.5rem center;
 		background-repeat: no-repeat;
 		background-size: 1.5em 1.5em;
+	}
+	.m-select-sm {
+		padding: 0.125rem 1.75rem 0.125rem 0.375rem;
+		background-position: right 0.25rem center;
+		background-size: 1.25em 1.25em;
 	}
 	.m-select option {
 		background-color: var(--m-field);
@@ -652,6 +680,152 @@
 		padding: 0.75rem;
 	}
 
+	/* ---- Splitters, pager and workbench surfaces ---- */
+
+	/* Vertical drag bar between side-by-side panes (horizontal resize). */
+	.m-splitter-h {
+		position: relative;
+		z-index: 2;
+		flex: none;
+		width: 5px;
+		margin: 0 -2px;
+		background: transparent;
+		cursor: col-resize;
+		touch-action: none;
+	}
+	.m-splitter-h::before {
+		content: "";
+		position: absolute;
+		inset: 0 auto 0 50%;
+		width: 1px;
+		background: var(--m-line);
+	}
+	.m-splitter-h::after {
+		content: "";
+		position: absolute;
+		inset: 0 auto 0 50%;
+		width: 2px;
+		margin-left: -1px;
+		background: var(--m-primary-500);
+		opacity: 0;
+		transition: opacity 100ms ease;
+	}
+	.m-splitter-h:is([data-dragging="true"], :focus-visible)::after {
+		opacity: 1;
+	}
+	/* Horizontal drag bar between stacked panes (vertical resize). */
+	.m-splitter-v {
+		position: relative;
+		z-index: 2;
+		flex: none;
+		height: 5px;
+		margin: -2px 0;
+		background: transparent;
+		cursor: row-resize;
+		touch-action: none;
+	}
+	.m-splitter-v::before {
+		content: "";
+		position: absolute;
+		inset: 50% 0 auto 0;
+		height: 1px;
+		background: var(--m-line);
+	}
+	.m-splitter-v::after {
+		content: "";
+		position: absolute;
+		inset: 50% 0 auto 0;
+		height: 2px;
+		margin-top: -1px;
+		background: var(--m-primary-500);
+		opacity: 0;
+		transition: opacity 100ms ease;
+	}
+	.m-splitter-v:is([data-dragging="true"], :focus-visible)::after {
+		opacity: 1;
+	}
+
+	/* Horizontal swipeable panes, snapped one pane at a time (pair with m-tabs on mobile). */
+	.m-pager {
+		display: flex;
+		flex: 1 1 0;
+		min-width: 0;
+		min-height: 0;
+		overflow-x: auto;
+		overflow-y: hidden;
+		scroll-snap-type: x mandatory;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+		-webkit-overflow-scrolling: touch;
+	}
+	.m-pager::-webkit-scrollbar {
+		display: none;
+	}
+	.m-pager-pane {
+		display: flex;
+		flex: 0 0 100%;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		overflow: auto;
+		scroll-snap-align: start;
+		scroll-snap-stop: always;
+	}
+
+	/* A framed panel surface for grouped workbench controls or details. */
+	.m-card {
+		padding: 0.75rem;
+		border: 1px solid var(--m-line);
+		background: var(--m-panel);
+	}
+	/* A compact filter or metadata chip. aria-pressed="true" highlights it. */
+	.m-chip {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 0.25rem;
+		padding: 0.125rem 0.5rem;
+		border: 1px solid var(--m-line);
+		background: var(--m-panel);
+		font-size: var(--m-text-2xs);
+		line-height: 1.125rem;
+		white-space: nowrap;
+	}
+	button.m-chip {
+		cursor: pointer;
+	}
+	.m-chip:is([aria-pressed="true"], [aria-selected="true"]) {
+		border-color: var(--m-primary-500);
+		background: color-mix(in srgb, var(--m-primary-500) 12%, transparent);
+		color: inherit;
+	}
+	/* Centered empty-state placeholder inside a pane or panel. */
+	.m-empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		height: 100%;
+		padding: 1.5rem;
+		color: color-mix(in srgb, currentColor 60%, transparent);
+		text-align: center;
+	}
+	/* A keyboard shortcut keycap badge. */
+	.m-kbd {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		min-width: 1.25rem;
+		height: 1.25rem;
+		padding: 0 0.25rem;
+		border: 1px solid var(--m-line);
+		background: var(--m-panel);
+		font: 600 var(--m-text-3xs) / 1 var(--m-mono);
+		white-space: nowrap;
+	}
+
 	/* ---- On a phone or tablet ---- */
 
 	/* Panes under each other where they don't fit side by side. */
@@ -659,9 +833,13 @@
 		.m-panes {
 			flex-direction: column;
 		}
-		.m-pane + .m-pane {
+		.m-pane + .m-pane,
+		.m-pane + .m-splitter-h + .m-pane {
 			border-top: 1px solid var(--m-line);
 			border-left: 0;
+		}
+		.m-panes > .m-splitter-h {
+			display: none;
 		}
 	}
 	/* Room for a finger, as the app's own controls have there. */
@@ -687,8 +865,16 @@
 		.m-segments > button:active {
 			background: color-mix(in srgb, var(--m-surface-500) 15%, transparent);
 		}
-		:is(.m-input, .m-select, .m-segments) {
+		:is(.m-input, .m-select, .m-input-sm, .m-select-sm, .m-segments) {
 			height: 2.25rem;
+		}
+		.m-splitter-h {
+			width: 12px;
+			margin: 0 -6px;
+		}
+		.m-splitter-v {
+			height: 12px;
+			margin: -6px 0;
 		}
 		.m-segments > button {
 			padding: 0 0.75rem;
@@ -747,6 +933,14 @@
 			filter: brightness(1.05);
 		}
 		.m-table tbody tr:hover:not([aria-selected="true"], [class*="m-highlight-"]) {
+			background: var(--m-hover);
+		}
+		.m-splitter-h:hover::after,
+		.m-splitter-v:hover::after {
+			opacity: 1;
+			transition-delay: 150ms;
+		}
+		button.m-chip:hover:not(:disabled, [aria-pressed="true"], [aria-selected="true"]) {
 			background: var(--m-hover);
 		}
 		/* Thin scrollbars, as the desktop app's. A phone keeps its own. */

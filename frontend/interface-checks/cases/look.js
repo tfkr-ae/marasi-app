@@ -132,6 +132,49 @@ export default async function (t, report) {
       for (const key of keys) if (look[key] !== its[selector]?.[key]) differ.push(`${selector} ${key}: ${its[selector]?.[key]}, the app has ${look[key]}`);
     }
     assert.deepEqual(differ, []);
+
+    // Compact controls, splitters, pager, diff tokens, and workbench surfaces in light & dark.
+    const extras = await inside(`(() => {
+      const root = getComputedStyle(document.documentElement);
+      const rect = (sel) => document.querySelector("#look " + sel).getBoundingClientRect();
+      const style = (sel) => getComputedStyle(document.querySelector("#look " + sel));
+      return {
+        btnSmShorter: rect(".m-btn-sm").height < rect(".m-btn:not(.m-btn-sm)").height,
+        inputSmHeight: Math.round(rect(".m-input-sm").height),
+        selectSmHeight: Math.round(rect(".m-select-sm").height),
+        splitterHCursor: style(".m-splitter-h").cursor,
+        splitterVCursor: style(".m-splitter-v").cursor,
+        pagerSnap: style(".m-pager").scrollSnapType,
+        pagerOverscroll: style(".m-pager").overscrollBehaviorX,
+        pagerPaneCount: document.querySelectorAll("#look .m-pager-pane").length,
+        diffAdd: root.getPropertyValue("--m-diff-add").trim() !== "",
+        diffDel: root.getPropertyValue("--m-diff-del").trim() !== "",
+        diffAddText: root.getPropertyValue("--m-diff-add-text").trim() !== "",
+        diffDelText: root.getPropertyValue("--m-diff-del-text").trim() !== "",
+        diffAddBgDistinct: style("[data-look-diff-add]").backgroundColor !== style("[data-look-diff-del]").backgroundColor,
+        cardBorder: style(".m-card").borderTopStyle,
+        chipActive: style(".m-chip[aria-pressed='true']").borderTopColor !== style(".m-chip[aria-pressed='false']").borderTopColor,
+        emptyAlign: style(".m-empty").textAlign,
+        kbdFont: style(".m-kbd").fontFamily,
+      };
+    })()`);
+    assert.equal(extras.btnSmShorter, true, `${mode}: .m-btn-sm should be shorter than .m-btn`);
+    assert.equal(extras.inputSmHeight, 24, `${mode}: .m-input-sm height`);
+    assert.equal(extras.selectSmHeight, 24, `${mode}: .m-select-sm height`);
+    assert.equal(extras.splitterHCursor, "col-resize", `${mode}: .m-splitter-h cursor`);
+    assert.equal(extras.splitterVCursor, "row-resize", `${mode}: .m-splitter-v cursor`);
+    assert.match(extras.pagerSnap, /x.*mandatory/, `${mode}: .m-pager scroll-snap-type`);
+    assert.equal(extras.pagerOverscroll, "contain", `${mode}: .m-pager overscroll-behavior-x`);
+    assert.equal(extras.pagerPaneCount, 2, `${mode}: .m-pager-pane count`);
+    assert.deepEqual(
+      { diffAdd: extras.diffAdd, diffDel: extras.diffDel, diffAddText: extras.diffAddText, diffDelText: extras.diffDelText, diffAddBgDistinct: extras.diffAddBgDistinct },
+      { diffAdd: true, diffDel: true, diffAddText: true, diffDelText: true, diffAddBgDistinct: true },
+      `${mode}: diff tokens`,
+    );
+    assert.equal(extras.cardBorder, "solid", `${mode}: .m-card border`);
+    assert.equal(extras.chipActive, true, `${mode}: .m-chip active border`);
+    assert.equal(extras.emptyAlign, "center", `${mode}: .m-empty align`);
+    assert.ok(extras.kbdFont.length > 0, `${mode}: .m-kbd font`);
   }
 
   await report.check("light: the example matches the app's components", () => compare("light"));

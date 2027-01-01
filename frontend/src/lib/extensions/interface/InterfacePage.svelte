@@ -102,9 +102,10 @@
 		asking = null;
 		watched = approved ? null : html;
 		const views = await app.views();
+		const editor = entry.editor ? (await import("virtual:interface-editor")).editor : "";
 		if (mine !== opening || decision !== decided) return;
 		const id = crypto.getRandomValues(new Uint32Array(4)).join("");
-		const inner = innerDocument({ html, sdk, css: entry.styles ? css : "", theme: get(app.theme), key: id });
+		const inner = innerDocument({ html, sdk, editor, css: entry.styles ? css : "", theme: get(app.theme), key: id });
 		content = { views, inner: { html: inner, id } };
 	}
 	function show(how) {

@@ -9,12 +9,14 @@ import { interfaceLogs } from "../../../stores/interfaceLogsStore.js";
 import { interfaceStores } from "../../../stores/interfaceStoresStore.js";
 import { highlightPalette } from "../../../stores/highlightsStore.js";
 import { textScale } from "../../../stores/textSizeStore.js";
-import { CopyText, OpenLink, SaveFileAs } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
+import { CopyText, OpenFile, OpenLink, SaveFileAs } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { shortcutsForInterfaces } from "../../keybindings/app.js";
 import { openMenu } from "../../menuSwipe.js";
 import { mobile, phoneWidth } from "../../platform.js";
+import { prettify } from "../../prettify/client.js";
 import { service } from "../../service/index.js";
 import { followerFor } from "../actions.js";
+import { registerInterfaceBack } from "./back.js";
 import { themeOf } from "./theme.js";
 import { interfaceViews } from "./views.js";
 
@@ -41,9 +43,21 @@ export const interfaceApp = (modalStore = getModalStore()) => ({
   // The app's look.
   theme,
 
-  // The app's page: toasts, navigation, files and links. Copying goes through
-  // Go: a web view lets a page copy only in a click of its own.
-  page: { toastStore: getToastStore(), modalStore, followerFor, copyText: CopyText, saveFile: SaveFileAs, openLink: OpenLink },
+  // The app's page: toasts, navigation, files, confirmations, prettify and links.
+  // Copying goes through Go: a web view lets a page copy only in a click of its own.
+  page: {
+    toastStore: getToastStore(),
+    modalStore,
+    followerFor,
+    copyText: CopyText,
+    saveFile: SaveFileAs,
+    openFile: OpenFile,
+    openLink: OpenLink,
+    prettify,
+  },
+
+  // Mobile step-back (Android Back).
+  back: { register: registerInterfaceBack },
 
   // The researcher's shortcuts.
   shortcuts: shortcutsForInterfaces,

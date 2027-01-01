@@ -28,6 +28,7 @@ function problemOf(app) {
   if (app.sdk === undefined) return "sdk is missing";
   if (!isBoolean(app.styles)) return "styles isn't true or false";
   if (!isBoolean(app.background)) return "background isn't true or false";
+  if (!isBoolean(app.editor)) return "editor isn't true or false";
   if (app.rail !== undefined && !isObject(app.rail)) return "rail isn't an object";
   if (!isLabel(app.rail?.label)) return "rail.label isn't a name";
   if (!isName(app.rail?.icon)) return "rail.icon isn't an icon name";
@@ -57,6 +58,7 @@ export function interfaceOf(manifest) {
     ui: app.ui,
     styles: app.styles ?? true,
     background: app.background ?? false,
+    editor: app.editor ?? false,
     label,
     title: label === name ? label : `${label} · ${name}`,
     icon: app.rail?.icon?.trim() ?? "",

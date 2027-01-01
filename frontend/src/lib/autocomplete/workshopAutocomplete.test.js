@@ -369,6 +369,7 @@ test("manifest.json completions hydrate top-level keys, permissions, actions, se
   assert.ok(appKeys.includes("sdk"));
   assert.ok(appKeys.includes("styles"));
   assert.ok(appKeys.includes("background"));
+  assert.ok(appKeys.includes("editor"));
   assert.ok(appKeys.includes("rail"));
   const railIcons = labels(source, '{\n  "clients": {\n    "marasi-app": {\n      "rail": {\n        "icon": "shie', JSON_EXT);
   assert.ok(railIcons.includes("shield"));
@@ -400,6 +401,12 @@ test("Rig interface completions cover window.marasi.* SDK methods and .m-* CSS u
   const uiSdk = labels(htmlSource, "<script>\nmarasi.ui.", [html()]);
   assert.ok(uiSdk.includes("toast"));
   assert.ok(uiSdk.includes("open"));
+  assert.ok(uiSdk.includes("open_file"));
+  assert.ok(uiSdk.includes("confirm"));
+  assert.ok(uiSdk.includes("on_back"));
+  assert.ok(uiSdk.includes("prettify"));
+  assert.ok(uiSdk.includes("create_editor"));
+  assert.ok(uiSdk.includes("create_diff"));
   assert.ok(uiSdk.includes("theme"));
   assert.ok(uiSdk.includes("on_theme"));
 
@@ -418,6 +425,9 @@ test("Rig interface completions cover window.marasi.* SDK methods and .m-* CSS u
   const cssVars = labels(cssSource, ".card { background: var(--m-pa", [css()]);
   assert.ok(cssVars.includes("--m-page"));
   assert.ok(cssVars.includes("--m-panel"));
+  const diffVars = labels(cssSource, ".add { background: var(--m-diff-", [css()]);
+  assert.ok(diffVars.includes("--m-diff-add"));
+  assert.ok(diffVars.includes("--m-diff-del"));
 });
 
 test("SDK_CLASSES matches every .m-* class in sdk/styles.css", () => {
