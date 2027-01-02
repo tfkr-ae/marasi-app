@@ -52,6 +52,7 @@ Marasi App injects `window.marasi` before your HTML runs — import nothing, and
 
 - **Lua-aligned shapes.** Method names, option fields, and responses match `marasi rig api`, using `null` for Lua `nil`, `Uint8Array` for raw bytes, and arrays for multi-return calls (`const [inScope, ruleId] = await marasi.scope.check(url)`).
 - **Calling `routes.lua`.** `await marasi.call("hosts", { limit: 10 })` runs a route handler. Empty Lua tables `{}` serialize as JSON `[]`; return `marasi.empty_object()` from Lua when a field must be `{}`.
+- **Reactive `Proxy` values (Svelte 5 `$state`).** `window.marasi` methods automatically unwrap plain-object and array `Proxy` wrappers (such as Svelte 5 `$state(...)` values) when crossing the bridge. Browser `structuredClone(...)` still throws `DataCloneError` on `$state` proxies, so prefer `$state.raw` for immutable/replaced payloads or `$state.snapshot(value)` before calling `structuredClone(...)` locally.
 - **Lua modules and untrusted input.** `require("mod")` loads `lib/mod.lua` (write `require("mod")`, never `require("lib.mod")`). Wrap user-supplied `marasi.regex:compile(...)` and `marasi.encoding.json:decode(...)` calls in `pcall` inside `hooks.lua` and `routes.lua` so bad input never aborts a hook or route.
 - **Errors.** Refused calls reject with `Marasi.SDKError` carrying `.code` (`permission_denied`, `invalid_argument`, `not_found`, or custom codes from `marasi:error(code, message)`).
 - **State, persistence, and events.**

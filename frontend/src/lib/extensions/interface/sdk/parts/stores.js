@@ -8,8 +8,18 @@
 //
 // Without `persist` it lasts as long as the page does.
 import { readonly, writable } from "svelte/store";
+import { unwrapForClone } from "../link.js";
 
 const toError = (error) => error && Object.assign(new Error(error.message), { code: error.code });
+
+function cloneInitial(initial) {
+  try {
+    return structuredClone(initial);
+  } catch (err) {
+    if (err?.name !== "DataCloneError") throw err;
+    return structuredClone(unwrapForClone(initial));
+  }
+}
 
 function sessionStore(initial) {
   const { subscribe, set, update } = writable(initial);
@@ -17,7 +27,7 @@ function sessionStore(initial) {
 }
 
 function persistedStore(link, win, name, initial) {
-  const first = structuredClone(initial);
+  const first = cloneInitial(initial);
   const store = writable(initial);
   const error = writable(null);
   let value = initial;

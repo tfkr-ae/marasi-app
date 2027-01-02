@@ -1,6 +1,55 @@
 // The interface's end of its port (see bridge.js). What is sent before the
 // port comes waits for it.
 
+const MAX_UNWRAP_DEPTH = 500;
+
+/**
+ * Materializes plain objects and arrays (such as Svelte 5 `$state` proxies)
+ * into fresh plain objects/arrays so `MessagePort.postMessage` can clone them.
+ * Primitives, `ArrayBuffer`s, typed arrays, functions, and non-plain objects
+ * stay untouched so unsendable values still fail structured clone or bridge
+ * validation as before.
+ */
+export function unwrapForClone(value, seen = new Map(), depth = 0) {
+  if (value === null || typeof value !== "object") return value;
+  if (seen.has(value)) return seen.get(value);
+  if (depth > MAX_UNWRAP_DEPTH) return value;
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return value;
+  if (Array.isArray(value)) {
+    const out = [];
+    seen.set(value, out);
+    const keys = Object.keys(value);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      if (key === "length") continue;
+      Object.defineProperty(out, key, {
+        value: unwrapForClone(value[key], seen, depth + 1),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    const len = value.length;
+    if (Number.isInteger(len) && len > out.length && len <= 0xffffffff) out.length = len;
+    return out;
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return value;
+  const out = proto === null ? Object.create(null) : {};
+  seen.set(value, out);
+  const keys = Object.keys(value);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    Object.defineProperty(out, key, {
+      value: unwrapForClone(value[key], seen, depth + 1),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return out;
+}
+
 /** `win` is the interface's window. */
 export function createLink(win) {
   let port = null;
@@ -38,7 +87,12 @@ export function createLink(win) {
       const id = ++calls;
       const send = () => {
         try {
-          port.postMessage({ id, op, args });
+          try {
+            port.postMessage({ id, op, args });
+          } catch (err) {
+            if (err?.name !== "DataCloneError") throw err;
+            port.postMessage({ id, op, args: unwrapForClone(args) });
+          }
           answers.set(id, { resolve, reject });
         } catch (err) {
           // A value that can't be sent, such as a function.

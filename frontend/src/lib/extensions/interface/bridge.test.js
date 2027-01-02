@@ -190,3 +190,135 @@ test("a call after the app reached another Marasi goes nowhere, and closes the b
   assert.equal(kit.closed(), 1);
   assert.equal(kit.client.calls.length, sent);
 });
+
+test("Proxy-wrapped plain objects and arrays unwrap across SDK calls, documents, bytes, and queued calls", async (t) => {
+  const DOC_ID = "01980000-0000-7000-8000-000000000001";
+  const receivedBytes = [];
+  const kit = await openInterface({
+    handOver: false,
+    routes: {
+      [CALL]: (_, body) => ({ got: body }),
+      [`POST /documents/rig/${ID}`]: (_, body) => ({ id: DOC_ID, revision: 1, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", ...body }),
+      [`GET /documents/rig/${ID}/${DOC_ID}`]: () => ({ id: DOC_ID, kind: "config", name: "rules", revision: 1 }),
+      [`POST /documents/rig/${ID}/${DOC_ID}/attachments`]: (query, raw) => {
+        receivedBytes.push({ filename: query.filename, bytes: Array.from(raw) });
+        return { id: DOC_ID, filename: query.filename, created_at: "2026-01-01T00:00:00Z" };
+      },
+    },
+  });
+  t.after(kit.close);
+
+  // Queued before port arrival.
+  const queued = kit.marasi.call("list", new Proxy({ page: 1, filters: new Proxy(["a", "b"], {}) }, {}));
+  kit.hand();
+  assert.deepEqual(await queued, { got: { page: 1, filters: ["a", "b"] } });
+
+  // Nested proxies, null-prototype objects, shared/diamond references, double-wrapped proxies, and own __proto__.
+  const shared = new Proxy({ k: "v" }, {});
+  const nullProto = Object.assign(Object.create(null), { n: 7 });
+  const withProtoKey = JSON.parse('{"__proto__":{"polluted":true},"ok":1}');
+  const nested = new Proxy(
+    {
+      enabled: true,
+      rules: new Proxy([new Proxy({ host: "example.com", tags: new Proxy(["x", undefined], {}) }, {})], {}),
+      left: shared,
+      right: shared,
+      bare: new Proxy(nullProto, {}),
+      double: new Proxy(new Proxy({ inner: 42 }, {}), {}),
+      protoKey: new Proxy(withProtoKey, {}),
+    },
+    {},
+  );
+  const callRes = await kit.marasi.call("list", nested);
+  assert.deepEqual(callRes.got, {
+    enabled: true,
+    rules: [{ host: "example.com", tags: ["x", undefined] }],
+    left: { k: "v" },
+    right: { k: "v" },
+    bare: { n: 7 },
+    double: { inner: 42 },
+    protoKey: { ["__proto__"]: { polluted: true }, ok: 1 },
+  });
+  assert.equal(({}).polluted, undefined);
+
+  // Documents create with Proxy options and body.
+  const doc = await kit.marasi.documents.create(
+    "config",
+    new Proxy({ name: "rules", body: new Proxy({ hosts: new Proxy(["a.example"], {}) }, {}) }, {}),
+  );
+  assert.deepEqual(doc.body, { hosts: ["a.example"] });
+
+  // Proxy containing Uint8Array (including subarray) and ArrayBuffer preserves exact bytes.
+  const backing = new Uint8Array([10, 20, 30, 40]);
+  const sub = backing.subarray(1, 3);
+  const ab = new Uint8Array([99, 100]).buffer;
+  await kit.marasi.documents.create_attachment(DOC_ID, new Proxy({ filename: "sub.bin", data: sub }, {}));
+  await kit.marasi.documents.create_attachment(DOC_ID, new Proxy({ filename: "buf.bin", data: ab }, {}));
+  assert.deepEqual(receivedBytes, [
+    { filename: "sub.bin", bytes: [20, 30] },
+    { filename: "buf.bin", bytes: [99, 100] },
+  ]);
+  const bytesCall = await kit.marasi.call("list", new Proxy({ u8: sub, ab }, {}));
+  assert.deepEqual(Array.from(bytesCall.got.u8), [20, 30]);
+  assert.deepEqual(Array.from(new Uint8Array(bytesCall.got.ab)), [99, 100]);
+});
+
+test("cyclic, deeply nested, uncloneable, and hostile proxies fail cleanly without hanging or breaking later calls", async (t) => {
+  const kit = await openInterface({
+    routes: {
+      [CALL]: (_, body) => ({ got: body }),
+    },
+  });
+  t.after(kit.close);
+
+  // Cyclic proxies (self-referential proxy, cyclic target inside proxy, cyclic array proxy) don't stack-overflow.
+  const rawSelf = { name: "a" };
+  const cyclicProxy = new Proxy(rawSelf, {});
+  rawSelf.self = cyclicProxy;
+  assert.equal((await refusalOf(kit.marasi.documents.create("config", { name: "c1", body: cyclicProxy }))).code, "invalid_argument");
+
+  const rawLoop = { name: "b" };
+  rawLoop.self = rawLoop;
+  assert.equal((await refusalOf(kit.marasi.documents.create("config", { name: "c2", body: new Proxy(rawLoop, {}) }))).code, "invalid_argument");
+
+  const arrLoop = [];
+  const arrProxy = new Proxy(arrLoop, {});
+  arrLoop.push(arrProxy);
+  assert.equal((await refusalOf(kit.marasi.documents.create("config", { name: "c3", body: arrProxy }))).code, "invalid_argument");
+
+  // Deeply nested proxy chain past the depth guard rejects cleanly instead of overflowing the stack.
+  let deep = new Proxy({ leaf: true }, {});
+  for (let i = 0; i < 520; i++) deep = new Proxy({ next: deep }, {});
+  await assert.rejects(kit.marasi.call("list", deep), { name: "DataCloneError" });
+
+  // Functions (top-level, proxy-wrapped, nested inside a proxy) and non-cloneable values still reject with DataCloneError.
+  await assert.rejects(kit.marasi.call("list", () => {}), { name: "DataCloneError" });
+  await assert.rejects(kit.marasi.call("list", new Proxy(() => {}, {})), { name: "DataCloneError" });
+  await assert.rejects(kit.marasi.call("list", new Proxy({ fn: () => {} }, {})), { name: "DataCloneError" });
+  await assert.rejects(kit.marasi.call("list", new Proxy({ sym: Symbol("x") }, {})), { name: "DataCloneError" });
+  await assert.rejects(kit.marasi.call("list", new Proxy(new Map(), {})), { name: "DataCloneError" });
+
+  // Non-plain objects inside a proxy still fail bridge JSON validation as before.
+  assert.equal(
+    (await refusalOf(kit.marasi.documents.create("config", { name: "m", body: new Proxy({ m: new Map([[1, 2]]) }, {}) }))).code,
+    "invalid_argument",
+  );
+
+  // Proxies with throwing traps and revoked proxies reject cleanly.
+  const badGet = new Proxy({ a: 1 }, { get() { throw new Error("get boom"); } });
+  const badKeys = new Proxy({ a: 1 }, { ownKeys() { throw new Error("keys boom"); } });
+  const badProto = new Proxy({ a: 1 }, { getPrototypeOf() { throw new Error("proto boom"); } });
+  const { proxy: revoked, revoke } = Proxy.revocable({ a: 1 }, {});
+  revoke();
+  await assert.rejects(kit.marasi.call("list", badGet), { message: "get boom" });
+  await assert.rejects(kit.marasi.call("list", badKeys), { message: "keys boom" });
+  await assert.rejects(kit.marasi.call("list", badProto), { message: "proto boom" });
+  await assert.rejects(kit.marasi.call("list", revoked), { name: "TypeError" });
+
+  // Hostile sparse-length array proxy doesn't hang.
+  const hugeLen = new Proxy([], { get(target, prop, recv) { return prop === "length" ? 1e9 : Reflect.get(target, prop, recv); } });
+  assert.equal((await kit.marasi.call("list", hugeLen)).got.length, 1e9);
+
+  // Normal calls keep working after rejected calls.
+  assert.deepEqual(await kit.marasi.call("list", { ok: true }), { got: { ok: true } });
+});

@@ -123,15 +123,15 @@ test("a store is Svelte's, and without persist it sends nothing", async (t) => {
 
 saved("a persisted store starts with its initial value, and is saved once it changes", async (marasi) => {
   const { marasi: sdk } = await marasi.open();
-  const view = sdk.store("view", { tab: "a" }, { persist: true });
+  const view = sdk.store("view", new Proxy({ tab: "a" }, {}), { persist: true });
   assert.deepEqual(get(view), { tab: "a" });
   await view.ready;
   await wait(400);
   assert.deepEqual(marasi.writes, []);
-  view.set({ tab: "b" });
-  assert.deepEqual(get(view), { tab: "b" });
+  view.set(new Proxy({ tab: "b", tags: new Proxy(["one"], {}) }, {}));
+  assert.deepEqual(get(view), { tab: "b", tags: ["one"] });
   await wait(20);
-  assert.deepEqual([...marasi.docs.values()].map(({ kind, name, body }) => ({ kind, name, body })), [{ kind: "marasi.store", name: "view", body: { tab: "b" } }]);
+  assert.deepEqual([...marasi.docs.values()].map(({ kind, name, body }) => ({ kind, name, body })), [{ kind: "marasi.store", name: "view", body: { tab: "b", tags: ["one"] } }]);
 });
 
 saved("changes close together are one write, about 300 ms after the last", async (marasi) => {
