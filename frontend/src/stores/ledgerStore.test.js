@@ -2022,3 +2022,33 @@ test("a Marasi that can't hide sources lists them, and nothing says they are hid
   await store.saveDefaultSources(["armory", "launchpad"]);
   assert.deepEqual([get(store).defaultSources, get(store).sourceExclusion], [["armory", "launchpad"], []]);
 });
+
+test("sourceOf identifies rig traffic and hiding rig leaves it out of the table and ⌘A selection", async () => {
+  const RIG_ID = "01980000-0000-7000-8000-000000000099";
+  assert.equal(sourceOf({ request_builder: true }), "rig");
+  assert.equal(sourceOf({ marasi_rig_id: RIG_ID }), "rig");
+  assert.equal(sourceOf({ marasi_rig_id: "" }), null);
+  assert.equal(sourceOf({ marasi_rig_id: "00000000-0000-0000-0000-000000000000" }), null);
+  // Armory and Launchpad take precedence over rig metadata, matching db/traffic_source.go.
+  assert.equal(sourceOf({ armory_run_id: "r1", marasi_rig_id: RIG_ID }), "armory");
+  assert.equal(sourceOf({ launchpad_id: "l1", marasi_rig_id: RIG_ID }), "launchpad");
+
+  const rigPair = (n, extra = {}) => pair(n, { Metadata: { request_builder: true, marasi_rig_id: RIG_ID }, ...extra });
+  const api = fakeApi({ traffic: [pair(1), rigPair(2), launched(3)], ...hiding });
+  const store = createLedgerStore(api);
+  await store.populate();
+  assert.deepEqual(ids(get(store)), [idOf(3), idOf(2), idOf(1)]);
+
+  await store.saveSources(["rig"]);
+  assert.deepEqual(ids(get(store)), [idOf(3), idOf(1)]);
+  assert.equal(hiddenCount(get(store)), 1);
+  store.selectAll();
+  assert.deepEqual(selectionSpec(get(store)).source_exclusion, ["rig"]);
+
+  // A live rig request stays out of the table while rig is excluded.
+  const liveRig = rigPair(4);
+  api.db.push(liveRig);
+  store.onRequest(liveRig);
+  store.flush();
+  assert.deepEqual(ids(get(store)), [idOf(3), idOf(1)]);
+});

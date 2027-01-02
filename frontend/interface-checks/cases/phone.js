@@ -65,6 +65,31 @@ export default async function (t, report) {
     await shoot("upright");
   });
 
+  await report.check("rail badges render and clear on the rig tile inside mobile's More sheet", async () => {
+    await inside(`marasi.ui.set_badge({ count: 4, tone: "error" })`);
+    await more();
+    await t.until("error count badge in More sheet", async () =>
+      page.evaluate(`(() => {
+        const badge = document.querySelector('[data-testid="bottom-bar-more-extension-${id}-badge"]');
+        return badge?.textContent === "4" && badge?.dataset.tone === "error";
+      })()`),
+    );
+    await inside(`marasi.ui.set_badge({ dot: true, tone: "warning" })`);
+    await t.until("warning dot in More sheet", async () =>
+      page.evaluate(`(() => {
+        const dot = document.querySelector('[data-testid="bottom-bar-more-extension-${id}-dot"]');
+        return dot?.dataset.tone === "warning" && !document.querySelector('[data-testid="bottom-bar-more-extension-${id}-badge"]');
+      })()`),
+    );
+    await inside(`marasi.ui.set_badge(null)`);
+    await t.until("badge cleared in More sheet", async () =>
+      page.evaluate(`!document.querySelector('[data-testid="bottom-bar-more-extension-${id}-badge"]') && !document.querySelector('[data-testid="bottom-bar-more-extension-${id}-dot"]')`),
+    );
+    // Close More sheet.
+    await more();
+    await t.gone(".bottom-bar-sheet");
+  });
+
   await report.check("it is clear of the bars, upright, on its side and unfolded", async () => {
     await t.holds(async () => {
       const { left, top, right, bottom } = await frame();

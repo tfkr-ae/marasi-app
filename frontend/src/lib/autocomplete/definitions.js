@@ -92,7 +92,14 @@ export const MARASI_API = {
                 args: '("${1:event}", ${2:payload})',
                 argLabel: "(str, any)",
                 returnType: "void",
-                details: "Sends a live extension event with an optional JSON payload of at most 64 KiB. notify shows a notification: its payload is { message, open? }."
+                details: "Sends a live extension event with an optional JSON payload of at most 64 KiB. Reserved events: notify ({ message, open? }) and badge ({ count?, dot?, tone? })."
+            },
+            dispatch: {
+                type: "method",
+                args: '("${1:route_name}", ${2:payload})',
+                argLabel: "(str, any?)",
+                returnType: "boolean",
+                details: "Asynchronously dispatches a JSON payload (up to 256 KiB) from hooks.lua to a named route in routes.lua without blocking traffic. Hooks only."
             },
             error: {
                 type: "method",
@@ -757,7 +764,10 @@ export const TYPE_DEFINITIONS = {
             set_body: { args: '("${1:body}")', argLabel: "(str)", returnType: "RequestBuilder", details: "Sets the body for the request." },
             headers: { args: "()", argLabel: "()", returnType: "http.Header", details: "Returns the headers currently set on the builder." },
             set_headers: { args: "(${1:header_obj})", argLabel: "(Header)", returnType: "RequestBuilder", details: "Sets the headers for the request using a header object." },
+            set_header: { args: '("${1:key}", "${2:val}")', argLabel: "(str, str)", returnType: "RequestBuilder", details: "Sets a header on the request builder, replacing any existing values." },
             add_header: { args: '("${1:key}", "${2:val}")', argLabel: "(str, str)", returnType: "RequestBuilder", details: "Adds a header key-value pair to the request." },
+            delete_header: { args: '("${1:key}")', argLabel: "(str)", returnType: "RequestBuilder", details: "Deletes a header from the request builder." },
+            set_follow_redirects: { args: "(${1:true})", argLabel: "(bool)", returnType: "RequestBuilder", details: "Controls whether HTTP redirects (3xx responses) are followed automatically. Defaults to false." },
             cookies: { args: "()", argLabel: "()", returnType: "[]http.Cookie", details: "Returns the list of cookies currently set on the builder." },
             set_cookie: { args: "(${1:cookie_obj})", argLabel: "(Cookie)", returnType: "RequestBuilder", details: "Adds a cookie to the request." },
             set_cookies: { args: "(${1:cookies_table})", argLabel: "(table)", returnType: "RequestBuilder", details: "Replaces all cookies in the request." },

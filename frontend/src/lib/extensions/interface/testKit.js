@@ -5,6 +5,8 @@
 import { readable, writable } from "svelte/store";
 import { createExtensionsApi } from "../../../stores/extensionsApi.js";
 import { createExtensionsStore } from "../../../stores/createExtensionsStore.js";
+import { createInterfaceBadges } from "../../../stores/createInterfaceBadges.js";
+import { createInterfaceFocus } from "../../../stores/createInterfaceFocus.js";
 import { createInterfaceStores } from "../../../stores/createInterfaceStores.js";
 import { fakeServiceClient } from "../../../stores/fakeServiceClient.js";
 import { openBridge } from "./bridge.js";
@@ -158,6 +160,8 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
   };
   const logged = [];
   const stores = createInterfaceStores();
+  const focus = createInterfaceFocus();
+  const badges = createInterfaceBadges();
   let closes = 0;
   function start() {
     const { win, said, presses } = sdkWindow();
@@ -165,7 +169,7 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
     const { port1, port2 } = new MessageChannel();
     const bridge = openBridge(port1, {
       extension: { id: ID, digest: summary.digest },
-      app: { extensions, api, service, stores, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), shortcuts: NO_SHORTCUTS, touch: NO_TOUCH, back: NO_BACK, ...app },
+      app: { extensions, api, service, stores, focus, badges, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), shortcuts: NO_SHORTCUTS, touch: NO_TOUCH, back: NO_BACK, ...app },
       isShown,
       wasUsed,
       isFocused,
@@ -200,6 +204,8 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
     listed,
     logged,
     stores,
+    focus,
+    badges,
     port: port2,
     closed: () => closes,
     close,

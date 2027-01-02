@@ -5,7 +5,10 @@
 export const SOURCES = [
   { id: "armory", label: "Armory" },
   { id: "launchpad", label: "Launchpad" },
+  { id: "rig", label: "Rigs" },
 ];
+
+const NIL_UUID = "00000000-0000-0000-0000-000000000000";
 
 /** The known sources in `list`, in SOURCES order. */
 export function normalizeSources(list) {
@@ -20,5 +23,11 @@ export function normalizeSources(list) {
 export function sourceOf(metadata) {
   if (metadata?.armory_run_id != null) return "armory";
   if (metadata?.launchpad === true || metadata?.launchpad_id != null) return "launchpad";
+  if (
+    metadata?.request_builder === true ||
+    (metadata?.marasi_rig_id != null && metadata.marasi_rig_id !== "" && metadata.marasi_rig_id !== NIL_UUID)
+  ) {
+    return "rig";
+  }
   return null;
 }

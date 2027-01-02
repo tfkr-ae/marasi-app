@@ -37,7 +37,11 @@ function toastResult({ extensions, toastStore, at }, text, show) {
  * - `follow(open, still)` goes to a result (createFollower).
  * - `toastStore` and `modalStore` are Skeleton's.
  */
-export async function runAction({ extension, action }, selection, { extensions, resolve, path, follow, toastStore, modalStore }) {
+export async function runAction(
+  { extension, action },
+  selection,
+  { extensions, resolve, path, follow, canOpenInterface = () => true, toastStore, modalStore },
+) {
   const from = get(path);
   const { project } = get(extensions);
   const at = extensions.bind();
@@ -79,12 +83,13 @@ export async function runAction({ extension, action }, selection, { extensions, 
     const input = ids ? { type: action.on, ids } : { type: "project" };
     const answer = await extensions.callRoute(extension.id, action.route, input, { onAnswer: () => (running = false) });
 
-    const { message, open } = toResult(answer);
+    const { message, open: parsedOpen } = toResult(answer);
+    const open = parsedOpen?.type === "interface" && !canOpenInterface(extension.id) ? null : parsedOpen;
     // A modal opened since is something else the researcher is doing.
     const still = () => !left && !get(modalStore).length;
-    const followed = open && still() && (await follow(open, still));
+    const followed = open && still() && (await follow(open, still, { rigId: extension.id }));
     const text = say(message || `${action.label} finished`);
-    if (open && !followed) toastResult({ extensions, toastStore, at }, text, () => follow(open));
+    if (open && !followed) toastResult({ extensions, toastStore, at }, text, () => follow(open, undefined, { rigId: extension.id }));
     else if (message || !open) toastDone(toastStore, text);
   } catch (err) {
     const own = ownRefusal(err);

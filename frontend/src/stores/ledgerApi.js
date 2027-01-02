@@ -92,7 +92,10 @@ export function createLedgerApi(client, { exclusion, sources }) {
     // tell them apart). A source's are all the pairs less those left once it
     // is excluded; these counts, unlike /traffic/count's, have no cap.
     async countContentTypes() {
-      const { sources: hidden, supported } = await sources.read();
+      const { sources: hidden, supported, supportedSources } = await sources.read();
+      const countable = supported
+        ? SOURCES.filter(({ id }) => !supportedSources || supportedSources.includes(id))
+        : [];
       const reads = new Map();
       const read = (excluded) => {
         const key = excluded.join();
@@ -104,7 +107,7 @@ export function createLedgerApi(client, { exclusion, sources }) {
       const total = async (excluded) => ((await read(excluded)).items ?? []).reduce((sum, item) => sum + item.count, 0);
       const [counted, ...from] = await Promise.all([
         read(hidden),
-        ...(supported ? SOURCES : []).map(async ({ id }) => {
+        ...countable.map(async ({ id }) => {
           const [all, rest] = await Promise.all([total([]), total([id])]);
           return [id, Math.max(0, all - rest)];
         }),

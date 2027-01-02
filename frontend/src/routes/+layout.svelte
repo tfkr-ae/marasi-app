@@ -95,12 +95,14 @@
 	import { waitingBadge, waitingText } from "../lib/extensions/waiting.js";
 	import { workshopIndicator } from "../lib/workshop/workshopIndicator.js";
 	import { workshopStore } from "../stores/workshopStore.js";
+	import { interfaceTileBadge } from "../lib/extensions/interface/badge.js";
 	import { interfaceIcon } from "../lib/extensions/interface/icons.js";
 	import InterfacePages from "../lib/extensions/interface/InterfacePages.svelte";
 	import { interfaceIdOf, interfacePath, reopenablePath } from "../lib/extensions/interface/route.js";
 	import { extensionInterfaces } from "../stores/extensionInterfacesStore.js";
 	import { extensionNotifications } from "../stores/extensionNotificationsStore.js";
 	import { extensionsStore } from "../stores/extensionsStore.js";
+	import { interfaceBadges } from "../stores/interfaceBadgesStore.js";
 	import { activeCountsOf, armoryStore } from "../stores/armoryStore";
 	import { select } from "../lib/storeSelect.js";
 	import { keyOf } from "../lib/checkpoint/itemContext.js";
@@ -474,15 +476,30 @@
 		...bottomBarSplit.more.map((item) =>
 			toBottomBarItem(item, barBadges, barDots, barDotTitles),
 		),
-		...$extensionInterfaces.map(({ id, name, label, title, icon }) => ({
-			id: `extension-${id}`,
-			label,
-			// Whose page it is, when the label is another name.
-			note: title === label ? "" : name,
-			icon: interfaceIcon(icon),
-			path: interfacePath(id),
-			go: () => goToRoute(interfacePath(id)),
-		})),
+		...$extensionInterfaces.map(({ id, name, label, title, icon }) => {
+			const tileBadge = interfaceTileBadge(title, $interfaceBadges[id]);
+			return {
+				id: `extension-${id}`,
+				label,
+				// Whose page it is, when the label is another name.
+				note: title === label ? "" : name,
+				icon: interfaceIcon(icon),
+				path: interfacePath(id),
+				...(tileBadge.label
+					? {
+							badge: tileBadge.label,
+							badgeClass: tileBadge.pillClass,
+							badgeTone: tileBadge.tone,
+							badgeTestId: `bottom-bar-more-extension-${id}-badge`,
+						}
+					: {}),
+				...(tileBadge.dot
+					? { dot: tileBadge.dot, dotTone: tileBadge.tone }
+					: {}),
+				...(tileBadge.title !== title ? { dotTitle: tileBadge.title } : {}),
+				go: () => goToRoute(interfacePath(id)),
+			};
+		}),
 		{
 			id: "settings",
 			label: "Settings",
@@ -1032,7 +1049,12 @@
 				     Each has the rail's own width (less its border): a tile's
 				     grid would grow to its label, and take every tile with it. -->
 				{#each $extensionInterfaces as { id, label, title, icon } (id)}
-					<div class={$mobile ? "w-[calc(var(--mobile-rail-width)-1px)]" : "w-[calc(4.75rem-1px)]"} data-testid="interface-tile">
+					{@const tileBadge = interfaceTileBadge(title, $interfaceBadges[id])}
+					<div
+						class={$mobile ? "w-[calc(var(--mobile-rail-width)-1px)]" : "w-[calc(4.75rem-1px)]"}
+						data-testid="interface-tile"
+						data-interface-id={id}
+					>
 						<AppRailAnchor
 							regionLabel="!text-2xs !font-semibold leading-tight max-w-full truncate"
 							selected={$page.url.pathname === interfacePath(id)}
@@ -1042,10 +1064,27 @@
 								goToRoute(interfacePath(id));
 							}}
 							name={label}
-							{title}
+							title={tileBadge.title}
 						>
 							<svelte:fragment slot="lead">
-								<div class="flex justify-center items-center w-full"><svelte:component this={interfaceIcon(icon)} size="20" /></div>
+								<div class="relative flex justify-center items-center w-full">
+									<svelte:component this={interfaceIcon(icon)} size="20" />
+									{#if tileBadge.label}
+										<span
+											class="badge-icon {tileBadge.pillClass} pointer-events-none absolute left-1/2 -top-1.5 ml-1 h-auto min-w-[1.125rem] w-auto px-1 py-px text-3xs leading-none tabular-nums ring-2 ring-surface-50 dark:ring-surface-800"
+											data-testid="interface-badge"
+											data-tone={tileBadge.tone}
+											aria-label={tileBadge.ariaLabel}
+										>{tileBadge.label}</span>
+									{:else if tileBadge.dot}
+										<span
+											class="pointer-events-none absolute left-1/2 -top-1 ml-2 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {tileBadge.dot}"
+											data-testid="interface-badge-dot"
+											data-tone={tileBadge.tone}
+											aria-hidden="true"
+										></span>
+									{/if}
+								</div>
 							</svelte:fragment>
 							<span>{label}</span>
 						</AppRailAnchor>

@@ -128,6 +128,8 @@ export function initialState(layout = initialLayout(), sort = DEFAULT_SORT) {
     ownSources: null,
     // False on a Marasi that can't hide sources, null until known.
     sourcesSupported: null,
+    // Sources this Marasi supports excluding, null until known.
+    supportedSources: null,
     // The app default exclusion, once loaded for Settings.
     defaultExclusion: null,
     // The sources hidden by default, the same.

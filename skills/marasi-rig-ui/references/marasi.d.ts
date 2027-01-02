@@ -199,6 +199,10 @@ declare namespace Marasi {
     confirm(options: ConfirmOptions): Promise<boolean>;
     /** Intercepts mobile Back (Android Back) while this interface is visible. Return `true` to stay on the page. */
     on_back(handler: () => boolean | Promise<boolean>): Unsubscribe;
+    /** Runs `callback` when an action or notification opens this interface with a `focus` value. Buffers the latest value on cold open until subscribed. */
+    on_focus(callback: (focus: string) => void): Unsubscribe;
+    /** Sets or clears this rig's rail tile badge (`null`, `{}`, or `{ count: 0 }` with `dot` false clears). */
+    set_badge(badge: BadgeOptions | null): Promise<void>;
     /** Prettifies an HTTP message or code body off-thread using Marasi App's formatters. */
     prettify(text: string, options?: PrettifyOptions): Promise<PrettifyResult>;
     /** Creates a CodeMirror 6 editor with HTTP/code highlighting, theme sync, and in-editor find. Requires `"editor": true` in manifest.json. */
@@ -210,6 +214,15 @@ declare namespace Marasi {
     on_theme(callback: (theme: Theme) => void): Unsubscribe;
   }
   type ToastKind = "neutral" | "success" | "warning" | "error";
+  type BadgeTone = "neutral" | "warning" | "error";
+  interface BadgeOptions {
+    /** Non-negative integer count to show on the rail tile; 0 clears the count. */
+    count?: number;
+    /** Shows a status dot on the rail tile when true. */
+    dot?: boolean;
+    /** Visual tone of the badge ("neutral" by default). */
+    tone?: BadgeTone;
+  }
   type Target = { type: "pair" | "finding" | "test_case" | "launchpad"; id: ID } | { type: "query"; query: string };
   interface OpenFileOptions {
     /** Preferred file extensions, such as `[".json", ".pem"]`. */
@@ -299,8 +312,8 @@ declare namespace Marasi {
     q?: string;
     /** Response content types to leave out, such as "image/*". */
     exclude?: string[];
-    /** Leaves out the pairs an Armory run or a launch sent. */
-    exclude_source?: ("armory" | "launchpad")[];
+    /** Leaves out pairs sent by an Armory run, a Launchpad launch, or a rig / Workshop RequestBuilder. */
+    exclude_source?: ("armory" | "launchpad" | "rig")[];
     order_by?: string;
     /** The `next_cursor` or `prev_cursor` of a page. */
     cursor?: string | null;
@@ -315,7 +328,7 @@ declare namespace Marasi {
     /** The same as `query`. */
     q?: string;
     exclude?: string[];
-    exclude_source?: ("armory" | "launchpad")[];
+    exclude_source?: ("armory" | "launchpad" | "rig")[];
     as_of?: ID | null;
     /** Counts only pairs newer than this one. */
     after?: ID;

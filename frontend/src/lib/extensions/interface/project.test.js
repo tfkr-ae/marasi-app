@@ -96,7 +96,7 @@ test("arguments the Lua API refuses are refused, and say which", async (t) => {
     [() => traffic.list({ filter: "x" }), "unknown field filter, not one of: query, q, exclude, exclude_source, as_of, order_by, cursor, direction, limit"],
     [() => traffic.list({ limit: 501 }), "limit must be a whole number from 1 to 500"],
     [() => traffic.list({ direction: "up" }), 'direction must be "forward" or "backward"'],
-    [() => traffic.list({ exclude_source: ["chrome"] }), 'each of exclude_source must be "armory" or "launchpad"'],
+    [() => traffic.list({ exclude_source: ["chrome"] }), 'each of exclude_source must be "armory" or "launchpad" or "rig"'],
     [() => traffic.list("host = 1"), "options must be an object"],
     [() => traffic.set_highlight(PAIR, 9), "highlight must be a whole number from 1 to 8"],
     [() => traffic.set_metadata(PAIR, [1]), "metadata must be an object"],
@@ -128,6 +128,17 @@ test("arguments the Lua API refuses are refused, and say which", async (t) => {
   ];
   for (const [call, message] of wrong) assert.deepEqual(await refusalOf(call()), { code: "invalid_argument", message });
   assert.deepEqual(sentTo(kit), []);
+});
+
+test("traffic.list and traffic.count accept exclude_source rig", async (t) => {
+  const kit = await open(t, {
+    "GET /traffic": { items: [], next_cursor: null, prev_cursor: null, as_of: null, index: { complete: true } },
+    "GET /traffic/count": { count: 0, capped: false, index: { complete: true } },
+  });
+  await kit.marasi.traffic.list({ query: 'method = "GET"', exclude_source: ["armory", "rig"], limit: 10 });
+  assert.deepEqual(sentTo(kit).at(-1).query, { q: 'method = "GET"', exclude_source: ["armory", "rig"], limit: 10 });
+  await kit.marasi.traffic.count({ exclude_source: ["rig"] });
+  assert.deepEqual(sentTo(kit).at(-1).query, { exclude_source: ["rig"] });
 });
 
 test("every call carries both tokens", async (t) => {

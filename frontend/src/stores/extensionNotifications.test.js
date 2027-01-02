@@ -38,7 +38,7 @@ function fakeToasts() {
 
 // `muted` lists the extensions the project mutes. `marasi.answer`, when set,
 // answers or refuses a write; `marasi.reading` holds back the settings' read.
-function setup({ muted = [] } = {}) {
+function setup({ muted = [], canOpenInterface } = {}) {
   const marasi = { muted: new Set(muted), answer: null, reading: null, token: "run.1" };
   const mine = (headers) => headers["X-Marasi-Project-Token"] === marasi.token;
   const changed = { status: 409, body: { error: "project_changed" } };
@@ -61,8 +61,8 @@ function setup({ muted = [] } = {}) {
   const went = [];
   const client = fakeServiceClient(routes);
   const extensions = createExtensionsStore(createExtensionsApi(client));
-  const notifications = createExtensionNotifications(client, extensions.call);
-  notifications.showOn(toastStore, (open) => went.push(open));
+  const notifications = createExtensionNotifications(client, extensions.call, canOpenInterface ? { canOpenInterface } : undefined);
+  notifications.showOn(toastStore, (open, _still, options) => went.push(options?.rigId ? { open, rigId: options.rigId } : open));
   return { marasi, client, notifications, toastStore, went };
 }
 
@@ -77,7 +77,17 @@ test("a notification is a toast with the extension's name, and Show only goes to
   assert.deepEqual(toastStore.texts(), ["A: Found a token [Show]", "B: Scan finished"]);
   assert.deepEqual(went, []);
   toastStore.shown[0].action.response();
-  assert.deepEqual(went, [{ type: "pair", id: PAIR }]);
+  assert.deepEqual(went, [{ open: { type: "pair", id: PAIR }, rigId: "a" }]);
+});
+
+test("a notify with open: { type: 'interface', focus } scopes to the emitting rig and omits Show without an interface", async () => {
+  const { notifications, toastStore, went } = setup({ canOpenInterface: (id) => id === "a" });
+  await notifications.load();
+  notifications.onEvent(notify("a", "Bypass found", { type: "interface", focus: "row-9" }));
+  notifications.onEvent(notify("b", "No UI", { type: "interface", focus: "row-9" }));
+  assert.deepEqual(toastStore.texts(), ["A: Bypass found [Show]", "B: No UI"]);
+  toastStore.shown[0].action.response();
+  assert.deepEqual(went, [{ open: { type: "interface", focus: "row-9" }, rigId: "a" }]);
 });
 
 timed("a burst is one toast per extension, which counts what it replaced", async () => {

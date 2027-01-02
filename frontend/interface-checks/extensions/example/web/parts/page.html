@@ -9,6 +9,7 @@
     <button type="button" class="m-btn" data-do="open-file">Open file</button>
     <button type="button" class="m-btn" data-do="confirm">Confirm</button>
     <button type="button" class="m-btn" data-do="prettify">Prettify</button>
+    <button type="button" class="m-btn" data-do="badge">Badge</button>
     <button type="button" class="m-btn" data-do="late">Copy later</button>
     <a href="https://example.com/docs?from=example">Documentation</a>
     <a href="mailto:someone@example.com">Mail</a>
@@ -40,6 +41,7 @@
           destructive: true,
         }),
       prettify: () => marasi.ui.prettify('{"a":1,"b":2}', { kind: "json" }),
+      badge: () => marasi.ui.set_badge({ count: 2, tone: "warning" }),
       late: async () => {
         await new Promise((resolve) => setTimeout(resolve, 6000));
         return marasi.ui.copy("Too late");
@@ -51,6 +53,9 @@
         status.textContent = await run().then((value) => `${name}: ${JSON.stringify(value)}`, (err) => `${name}: ${err.code}`);
       });
     }
+    // Focus delivery helper for interface checks.
+    window.focusHistory = [];
+    marasi.ui.on_focus((value) => window.focusHistory.push(value));
     // Mobile step-back helper for phone checks: stays disabled unless `window.backMode` is set.
     window.backSteps = 0;
     window.backMode = "pass";

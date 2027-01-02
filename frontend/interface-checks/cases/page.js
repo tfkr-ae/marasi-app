@@ -15,6 +15,7 @@ export default async function (t, report) {
   const script = (what) => t.inside(EXAMPLE, `document.querySelector("#page [data-do=${what}]").click()`);
   const visit = async (label, title) => {
     await t.click("[data-testid=interface-tile]", label);
+    await t.shows("[data-testid=interface-frame]");
     await t.until(title, () => t.inside(title, "document.readyState === 'complete' && marasi.ready().then(() => true)"));
   };
   const last = () => t.outside().at(-1);
@@ -161,6 +162,170 @@ export default async function (t, report) {
     await t.clickInside("Sender", "a");
     await t.until("the browser", () => last().what === "https://example.com/a;b?c=$d");
   });
+
+  // Dedicated rig for open: { type: "interface", focus }, Lua/JS badges, and Ledger rig source exclusion.
+  const WORKFLOW = "Workflow Rig";
+  const workflowManifest = {
+    id: "tfkr/workflow-rig",
+    name: WORKFLOW,
+    version: "1.0.0",
+    permissions: ["traffic:read", "network"],
+    min_api_level: 1,
+    actions: [
+      { id: "open-self", label: "Open Workflow", on: "project", route: "open_self" },
+    ],
+    clients: {
+      "marasi-app": {
+        ui: "assets/index.html",
+        sdk: 1,
+        rail: { label: "Workflow", icon: "zap" },
+      },
+    },
+  };
+  const workflowRoutes = `
+return {
+  open_self = {
+    description = "Open this rig's own interface with focus.",
+    handler = function()
+      return { open = { type = "interface", focus = "cold-item-1" } }
+    end,
+  },
+  emit_notify = {
+    description = "Emit a notify event targeting this rig's interface.",
+    handler = function(input)
+      marasi:emit("notify", { message = "Check workflow item", open = { type = "interface", focus = input.focus } })
+      return { ok = true }
+    end,
+  },
+  emit_badge = {
+    description = "Emit a badge event from Lua.",
+    handler = function(input)
+      marasi:emit("badge", input)
+      return { ok = true }
+    end,
+  },
+  send_rig_req = {
+    description = "Send a RequestBuilder request and return the stored pair ID.",
+    handler = function(input)
+      local res = marasi:request_builder():set_method("GET"):set_url(input.url):send()
+      return { id = res:id() }
+    end,
+  },
+}
+`;
+  const workflowHtml = `<!doctype html><title>${WORKFLOW}</title><body data-ready="0"><h1>${WORKFLOW}</h1><script>
+    window.focused = [];
+    marasi.ui.on_focus((value) => window.focused.push(value));
+    marasi.ready().then(() => { document.body.dataset.ready = "1"; });
+  </script></body>`;
+  const workflowId = await t.install(
+    t.folder("workflow-rig", {
+      "manifest.json": JSON.stringify(workflowManifest),
+      "routes.lua": workflowRoutes,
+      "assets/index.html": workflowHtml,
+    }),
+  );
+
+  await report.check("Lua badge event works before mount, action opens interface with cold-open focus, JS set_badge updates & clears, and disable clears badge", async () => {
+    // Emit a Lua badge BEFORE the interface has ever been mounted.
+    await t.marasi("rig", "call", "tfkr/workflow-rig", "emit_badge", "--input", JSON.stringify({ count: 3, tone: "error" }));
+    await t.until("rail error count badge from Lua", async () =>
+      page.evaluate(`(() => {
+        const tile = document.querySelector('[data-testid="interface-tile"][data-interface-id="${workflowId}"]');
+        const badge = tile?.querySelector('[data-testid="interface-badge"]');
+        return badge?.textContent === "3" && badge?.dataset.tone === "error";
+      })()`),
+    );
+
+    // Run the project action from Rigging Overview on cold open -> opens /extension/<id> and delivers buffered focus.
+    await t.click(".nav-rail a", "Rigging");
+    await page.waitFor(`location.pathname.startsWith("/extensions")`);
+    await t.click("[data-testid=extensions-page] [role=option]", WORKFLOW);
+    await t.click("[data-testid=extension-actions] button", "Run");
+    await page.waitFor(`location.pathname === "/extension/${workflowId}"`);
+    await t.until("workflow interface ready and cold-open focus delivered", async () =>
+      (await t.inside(WORKFLOW, `document.body.dataset.ready === "1" && JSON.stringify(window.focused) === '["cold-item-1"]'`)) === true,
+    );
+
+    // JS set_badge updates tone/dot/99+ cap and Lua {} clears it.
+    await t.inside(WORKFLOW, `marasi.ui.set_badge({ dot: true, tone: "warning" })`);
+    await t.until("rail warning dot from JS", async () =>
+      page.evaluate(`(() => {
+        const tile = document.querySelector('[data-testid="interface-tile"][data-interface-id="${workflowId}"]');
+        const dot = tile?.querySelector('[data-testid="interface-badge-dot"]');
+        return dot?.dataset.tone === "warning";
+      })()`),
+    );
+    await t.inside(WORKFLOW, `marasi.ui.set_badge({ count: 120 })`);
+    await t.until("rail 99+ neutral badge from JS", async () =>
+      page.evaluate(`(() => {
+        const tile = document.querySelector('[data-testid="interface-tile"][data-interface-id="${workflowId}"]');
+        const badge = tile?.querySelector('[data-testid="interface-badge"]');
+        return badge?.textContent === "99+" && badge?.dataset.tone === "neutral";
+      })()`),
+    );
+    await t.marasi("rig", "call", "tfkr/workflow-rig", "emit_badge", "--input", "{}");
+    await t.until("rail badge cleared by Lua {}", async () =>
+      page.evaluate(`(() => {
+        const tile = document.querySelector('[data-testid="interface-tile"][data-interface-id="${workflowId}"]');
+        return !tile?.querySelector('[data-testid="interface-badge"]') && !tile?.querySelector('[data-testid="interface-badge-dot"]');
+      })()`),
+    );
+
+    // Notify with open: { type: "interface", focus } navigates back and delivers live focus.
+    await t.click(".nav-rail a", "Compass");
+    await page.waitFor(`location.pathname.startsWith("/compass")`);
+    await t.marasi("rig", "call", "tfkr/workflow-rig", "emit_notify", "--input", JSON.stringify({ focus: "notify-item-2" }));
+    await t.shows("[data-testid=toast]", `${WORKFLOW}: Check workflow item`);
+    await t.click("[data-testid=toast] button", "Show");
+    await page.waitFor(`location.pathname === "/extension/${workflowId}"`);
+    await t.until("live notify focus delivered", async () =>
+      (await t.inside(WORKFLOW, `JSON.stringify(window.focused) === '["cold-item-1","notify-item-2"]'`)) === true,
+    );
+
+    // Disable clears the badge (and re-enabling does not resurrect it).
+    await t.inside(WORKFLOW, `marasi.ui.set_badge({ count: 5, tone: "error" })`);
+    await t.until("badge set before disable", async () =>
+      page.evaluate(`Boolean(document.querySelector('[data-testid="interface-tile"][data-interface-id="${workflowId}"] [data-testid="interface-badge"]'))`),
+    );
+    await t.marasi("rig", "disable", "tfkr/workflow-rig");
+    await t.until("tile gone after disable", async () =>
+      page.evaluate(`!document.querySelector('[data-testid="interface-tile"][data-interface-id="${workflowId}"]')`),
+    );
+    await t.marasi("rig", "enable", "tfkr/workflow-rig");
+    await t.until("tile back without stale badge", async () =>
+      page.evaluate(`(() => {
+        const tile = document.querySelector('[data-testid="interface-tile"][data-interface-id="${workflowId}"]');
+        return Boolean(tile) && !tile.querySelector('[data-testid="interface-badge"]') && !tile.querySelector('[data-testid="interface-badge-dot"]');
+      })()`),
+    );
+  });
+
+  await report.check("RequestBuilder returns stored pair ID and Ledger Hidden menu + marasi.traffic exclude rig traffic", async () => {
+    const out = JSON.parse(await t.marasi("rig", "call", "tfkr/workflow-rig", "send_rig_req", "--input", JSON.stringify({ url: `${t.listener.url}/rig-probe` }), "--json"));
+    const pairId = out?.result?.id ?? out?.id;
+    assert.match(pairId, /^[0-9a-f-]{36}$/i);
+
+    await visit("Workflow", WORKFLOW);
+    const [allTraffic, withoutRig] = await t.inside(
+      WORKFLOW,
+      `Promise.all([marasi.traffic.list(), marasi.traffic.list({ exclude_source: ["rig"] })]).then(([a, b]) => [a.items.map((i) => i.id), b.items.map((i) => i.id)])`,
+    );
+    assert.ok(allTraffic.includes(pairId), "rig request must remain captured in project");
+    assert.ok(!withoutRig.includes(pairId), "exclude_source: ['rig'] must hide rig request");
+
+    await t.click(".nav-rail a", "Ledger");
+    await page.waitFor(`location.pathname.startsWith("/ledger")`);
+    await t.until("rig request visible in Ledger", () => page.evaluate(`document.body.innerText.includes("/rig-probe")`));
+    await t.click("#ledgerHiddenButton");
+    await t.shows("#ledgerSources [data-source=rig]", "Rigs");
+    await t.click("#ledgerSources [data-source=rig] input");
+    await t.until("rig request hidden in Ledger", () => page.evaluate(`!document.body.innerText.includes("/rig-probe")`));
+    await t.click("#ledgerSources [data-source=rig] input");
+    await t.until("rig request shown again in Ledger", () => page.evaluate(`document.body.innerText.includes("/rig-probe")`));
+    await t.click("#ledgerHiddenButton");
+  });
+
   // Last: headless Chrome delivers nothing more to a nested frame after a key.
   await report.check("a key press counts as well", async () => {
     await visit("Example", EXAMPLE);
