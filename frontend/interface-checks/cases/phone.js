@@ -206,4 +206,53 @@ export default async function (t, report) {
     const code = await inside(`marasi.ui.send_to_cyberchef("hello").then(() => "ok", (err) => err.code)`);
     assert.equal(code, "unsupported");
   });
+
+  await report.check("show_menu renders mobile bottom action sheet with 44px+ rows and dismisses on Android Back", async () => {
+    const back = () => page.evaluate("window.marasiBack()");
+    await inside(`document.querySelector("#workbench").scrollIntoView({ block: "start" })`);
+    await inside(`document.querySelector("#workbench [data-do=menu]").click()`);
+    await t.until("mobile action sheet open", () => inside(`Boolean(document.querySelector("[data-m-sheet][data-open=true]"))`));
+
+    const sheetStats = await inside(`(() => {
+      const sheet = document.querySelector("[data-m-sheet]");
+      const items = [...sheet.querySelectorAll("[data-m-sheet-item]")];
+      const title = sheet.querySelector("[data-m-sheet-title]")?.textContent ?? "";
+      return {
+        minItemHeight: Math.min(...items.map((el) => Math.round(el.getBoundingClientRect().height))),
+        hasTitle: title === "Row <b>actions</b>" && sheet.querySelector("[data-m-sheet-title] b") === null,
+        hasDesc: Boolean(sheet.querySelector("[data-m-sheet-desc]")?.textContent),
+      };
+    })()`);
+    assert.ok(sheetStats.minItemHeight >= 44, `expected sheet items >= 44px, got ${sheetStats.minItemHeight}`);
+    assert.equal(sheetStats.hasTitle, true);
+    assert.equal(sheetStats.hasDesc, true);
+    await shoot("phone-sheet-dark");
+    if (SHOTS) {
+      await page.evaluate(`document.querySelector("[data-testid=bottom-bar-scheme], .bottom-bar-sheet [aria-label^='Color Scheme'], [data-testid=color-scheme-tile]")?.click()`);
+      await t.until("light mode for phone sheet shot", async () => (await inside("marasi.ui.theme.mode")) === "light");
+      await shoot("phone-sheet-light");
+    }
+
+    // Android Back dismisses the action sheet without leaving the rig page.
+    assert.equal(await back(), true);
+    await t.until("mobile sheet dismissed by Back", () => inside(`!document.querySelector("[data-m-sheet]")`));
+    assert.equal(await inside(`window.lastMenuChoice`), null);
+    assert.match(await where(), /^\/extension\//);
+
+    // Virtual table renders touch-sized pooled rows on phone width without horizontal section overflow.
+    await inside(`document.querySelector("#workbench [data-do=vtable-load]").click()`);
+    const vtStats = await inside(`(() => {
+      const section = document.querySelector("#workbench");
+      const rows = section.querySelectorAll("[data-m-vtable-row]");
+      const first = [...rows].find((r) => !r.hidden);
+      return {
+        pooled: rows.length,
+        rowHeight: Math.round(first.getBoundingClientRect().height),
+        noOverflow: section.scrollWidth <= section.clientWidth + 1,
+      };
+    })()`);
+    assert.ok(vtStats.pooled > 0 && vtStats.pooled < 60);
+    assert.equal(vtStats.rowHeight, 32);
+    assert.equal(vtStats.noOverflow, true);
+  });
 }

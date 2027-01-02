@@ -1,0 +1,146 @@
+<!-- Context menus, mobile action sheets, and virtualized tables. -->
+<section id="workbench">
+  <h2>Menus &amp; Virtual Table</h2>
+  <div class="row">
+    <button type="button" class="m-btn m-btn-sm" data-do="menu">Open menu</button>
+    <button type="button" class="m-btn m-btn-sm" data-do="vtable-load">Load 5,000 rows</button>
+    <button type="button" class="m-btn m-btn-sm" data-do="vtable-prepend">Prepend row</button>
+    <button type="button" class="m-btn m-btn-sm" data-do="vtable-append">Append row</button>
+    <button type="button" class="m-btn m-btn-sm" data-do="vtable-clear">Clear</button>
+    <span class="m-quiet" role="status" aria-live="polite" data-show="menu-result"></span>
+  </div>
+  <div data-vtable-host style="height: 16rem; border: 1px solid var(--m-line)"></div>
+</section>
+<script>
+  {
+    const section = document.querySelector("#workbench");
+    const menuBtn = section.querySelector("[data-do=menu]");
+    const menuOut = section.querySelector("[data-show=menu-result]");
+    const host = section.querySelector("[data-vtable-host]");
+    const colStore = marasi.store("example.vtable.cols", {});
+    const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+    const STATUSES = [200, 201, 302, 403, 500];
+
+    const makeRow = (n) => ({
+      id: `row-${n}`,
+      num: n,
+      method: METHODS[n % METHODS.length],
+      host: "api.example.com",
+      path: `/v1/items/${n}?filter=<b>raw</b>`,
+      status: STATUSES[n % STATUSES.length],
+      highlight: n % 7 === 0 ? ((n % 8) + 1) : null,
+    });
+
+    const openMenu = async (opts) => {
+      const choice = await marasi.ui.show_menu(
+        [
+          { id: "retest", label: "Retest request", icon: "play", shortcut: "R", description: "Replay with active session" },
+          { id: "copy", label: "Copy URL", icon: "copy", shortcut: "⌘C" },
+          { id: "watch", label: "Pinned", checked: true },
+          { divider: true, label: "Danger" },
+          { id: "disabled-item", label: "Unavailable", disabled: true },
+          { id: "delete", label: "Delete <b>row</b>", icon: "trash", tone: "danger", description: "Remove from matrix" },
+        ],
+        opts,
+      );
+      menuOut.textContent = `menu: ${JSON.stringify(choice)}`;
+      window.lastMenuChoice = choice;
+      return choice;
+    };
+
+    menuBtn.addEventListener("click", () => {
+      openMenu({ anchor: menuBtn, title: "Row <b>actions</b>", subtitle: "GET /v1/items/<script>" });
+    });
+
+    window.vtableEvents = { select: [], activate: [], sort: [], context: [] };
+    const table = marasi.ui.create_virtual_table(host, {
+      columns: [
+        {
+          id: "num",
+          label: "#",
+          width: 64,
+          min_width: 48,
+          align: "right",
+          resizable: true,
+          sortable: true,
+          render(cell, row) {
+            cell.textContent = String(row.num);
+          },
+        },
+        {
+          id: "method",
+          label: "Method",
+          width: 76,
+          min_width: 56,
+          resizable: true,
+          sortable: true,
+          render(cell, row) {
+            cell.classList.add(`m-method-${row.method}`);
+            cell.textContent = row.method;
+          },
+        },
+        {
+          id: "path",
+          label: "Path",
+          width: "fill",
+          min_width: 120,
+          resizable: true,
+          render(cell, row) {
+            cell.textContent = row.path;
+          },
+        },
+        {
+          id: "status",
+          label: "Status",
+          width: 72,
+          min_width: 56,
+          align: "right",
+          sortable: true,
+          render(cell, row) {
+            cell.classList.add(`m-status-${Math.floor(row.status / 100)}xx`);
+            cell.textContent = String(row.status);
+          },
+        },
+      ],
+      row_key: (row) => row.id,
+      selection: "multiple",
+      row_highlight: (row) => row.highlight,
+      column_store: colStore,
+      empty_text: "No rows loaded",
+      on_select(keys, row) {
+        window.vtableEvents.select.push({ keys, focused: row?.id ?? null });
+      },
+      on_activate(row, index) {
+        window.vtableEvents.activate.push({ id: row.id, index });
+      },
+      on_sort(column_id, direction) {
+        window.vtableEvents.sort.push({ column_id, direction });
+      },
+      on_row_context(row, ev) {
+        window.vtableEvents.context.push({ id: row.id, x: ev.x, y: ev.y });
+        openMenu({ x: ev.x, y: ev.y, anchor: ev.anchor, title: `${row.method} #${row.num}`, subtitle: row.path });
+      },
+    });
+
+    let nextId = 1;
+    const initialRows = Array.from({ length: 200 }, () => makeRow(nextId++));
+    table.set_rows(initialRows);
+    window.exampleVirtualTable = table;
+    window.exampleOpenMenu = openMenu;
+
+    section.querySelector("[data-do=vtable-load]").addEventListener("click", () => {
+      const batch = Array.from({ length: 5000 }, (_, i) => makeRow(i + 1));
+      nextId = 5001;
+      table.set_rows(batch);
+    });
+    section.querySelector("[data-do=vtable-prepend]").addEventListener("click", () => {
+      table.prepend_rows([makeRow(nextId++)], { preserve_scroll: true });
+    });
+    section.querySelector("[data-do=vtable-append]").addEventListener("click", () => {
+      table.append_rows([makeRow(nextId++)], { stick_to_bottom: true });
+    });
+    section.querySelector("[data-do=vtable-clear]").addEventListener("click", () => {
+      table.set_rows([]);
+    });
+  }
+</script>
