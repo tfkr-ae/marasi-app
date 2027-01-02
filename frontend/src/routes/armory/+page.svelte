@@ -93,6 +93,7 @@
 	import DrawerLinked from "../../lib/ledger/DrawerLinked.svelte";
 	import RunSettings from "../../lib/armory/RunSettings.svelte";
 	import TemplateEditor from "../../lib/armory/TemplateEditor.svelte";
+	import { analyzeTemplate } from "../../lib/armory/templateParameters.js";
 	import TemplateHeader from "../../lib/armory/TemplateHeader.svelte";
 	import TrafficRegion from "../../lib/armory/TrafficRegion.svelte";
 	import { isGrpcRun } from "../../lib/armory/traffic.js";
@@ -192,6 +193,7 @@
 	$: selectedTemplate = $armoryStore.templates.find(
 		(template) => template.ID === selectedTemplateId,
 	);
+	$: templateAnalysis = analyzeTemplate(rawTemplate, selectedTemplate?.Framing ?? "");
 	$: runs = filteredTemplates.some(
 		(template) => template.ID === selectedTemplateId,
 	)
@@ -1000,6 +1002,7 @@
 						id={selectedTemplateId}
 						bind:value={rawTemplate}
 						framing={selectedTemplate.Framing ?? ""}
+						analysis={templateAnalysis}
 						context={drawerOpen ? "armory.drawer" : "armory.page"}
 					/>
 				</section>

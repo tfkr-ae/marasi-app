@@ -16,20 +16,29 @@ export const templateLengthFollows = (follows, bodyOf) =>
     const before = textIn(tr.startState);
     const { from } = bodyOf(before);
     const head = before.slice(0, from);
-    if (!/\ncontent-length:/i.test(head)) return tr;
+    const clMatch = /\ncontent-length:[^\r\n]*/i.exec(head);
+    if (!clMatch) return tr;
     const body = inDoc(head);
-    let inBody = true;
-    tr.changes.iterChanges((fromA) => (inBody &&= fromA >= body));
-    if (!inBody) return tr;
+    const clFrom = inDoc(head.slice(0, clMatch.index + 1));
+    const clTo = clFrom + clMatch[0].length - 1;
+    let hasBodyChange = false;
+    let invalidHeadChange = false;
+    tr.changes.iterChanges((fromA, toA) => {
+      if (fromA >= body) hasBodyChange = true;
+      else if (toA >= body || (fromA <= clTo && toA >= clFrom)) invalidHeadChange = true;
+    });
+    if (!hasBodyChange || invalidHeadChange) return tr;
     const after = textWith(tr.newDoc, endingsAfter(tr));
-    // What is typed can't be part of the head, as a marker that goes on into the body is.
-    if (!after.startsWith(head)) return tr;
-    const now = withTemplateLength(head, before.slice(from), after.slice(from));
-    if (now === head) return tr;
+    const { from: afterFrom } = bodyOf(after);
+    const afterHead = after.slice(0, afterFrom);
+    // What is typed can't cross into the body, as a marker that goes on into the body does.
+    if (inDoc(afterHead) !== tr.changes.mapPos(body, -1)) return tr;
+    const now = withTemplateLength(afterHead, before.slice(from), after.slice(afterFrom));
+    if (now === afterHead) return tr;
     let start = 0;
-    while (head[start] === now[start]) start++;
+    while (afterHead[start] === now[start]) start++;
     let end = 0;
-    while (end < Math.min(head.length, now.length) - start && head.at(-1 - end) === now.at(-1 - end)) end++;
-    const at = inDoc(head.slice(0, start));
-    return [tr, { changes: { from: at, to: at + head.length - end - start, insert: now.slice(start, now.length - end) }, sequential: true }];
+    while (end < Math.min(afterHead.length, now.length) - start && afterHead.at(-1 - end) === now.at(-1 - end)) end++;
+    const at = inDoc(afterHead.slice(0, start));
+    return [tr, { changes: { from: at, to: at + afterHead.length - end - start, insert: now.slice(start, now.length - end) }, sequential: true }];
   });

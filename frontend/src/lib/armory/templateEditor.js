@@ -1,5 +1,7 @@
 // CodeMirror helpers for Armory's TemplateEditor. Pure JS, for `node --test`.
 import { EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
+import { Decoration, EditorView, WidgetType } from "@codemirror/view";
+import { docOffsetOf } from "../prettify/lineEndings.js";
 
 // Records the selection ranges right after the first `@` was prepended to a
 // non-empty selection, so a second `@` immediately completes `@@...@@` around
@@ -99,3 +101,109 @@ const markerWrapFilter = Prec.low(
  * `@@<selection>@@` with the cursor placed after the closing `@@`.
  */
 export const armoryMarkerWrap = [pendingWrapField, markerWrapFilter];
+
+/**
+ * Sets external preview highlight spans (`{ from, to, kind?: "add" | "focus" }[]`
+ * in CodeMirror document offsets) shown while hovering Mark controls or parameters.
+ */
+export const setPreviewHighlights = StateEffect.define();
+
+class EmptyPreviewWidget extends WidgetType {
+  constructor(kind) {
+    super();
+    this.kind = kind;
+  }
+  eq(other) {
+    return other.kind === this.kind;
+  }
+  toDOM() {
+    const el = document.createElement("span");
+    el.className = `cm-armory-preview-empty cm-armory-preview-${this.kind}`;
+    el.setAttribute("aria-hidden", "true");
+    return el;
+  }
+}
+
+const addMark = Decoration.mark({ class: "cm-armory-preview-add" });
+const focusMark = Decoration.mark({ class: "cm-armory-preview-focus" });
+const addEmpty = Decoration.widget({ widget: new EmptyPreviewWidget("add"), side: 1 });
+const focusEmpty = Decoration.widget({ widget: new EmptyPreviewWidget("focus"), side: 1 });
+
+const previewHighlightField = StateField.define({
+  create: () => Decoration.none,
+  update(decos, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setPreviewHighlights)) {
+        const docLen = tr.state.doc.length;
+        const sorted = (effect.value || [])
+          .map((r) => ({
+            from: Math.max(0, Math.min(r.from, docLen)),
+            to: Math.max(0, Math.min(r.to, docLen)),
+            kind: r.kind === "add" ? "add" : "focus",
+          }))
+          .filter((r) => r.to >= r.from)
+          .sort((a, b) => a.from - b.from || a.to - b.to);
+        const ranges = [];
+        let lastEnd = -1;
+        for (const r of sorted) {
+          if (r.from < lastEnd) continue;
+          if (r.from === r.to) {
+            if (r.from === lastEnd) continue;
+            ranges.push((r.kind === "add" ? addEmpty : focusEmpty).range(r.from));
+            lastEnd = r.from;
+          } else {
+            ranges.push((r.kind === "add" ? addMark : focusMark).range(r.from, r.to));
+            lastEnd = r.to;
+          }
+        }
+        return Decoration.set(ranges);
+      }
+    }
+    if (tr.docChanged) return decos.map(tr.changes);
+    return decos;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+const previewHighlightTheme = EditorView.baseTheme({
+  "&light .cm-armory-preview-focus": {
+    backgroundColor: "rgba(59, 130, 246, 0.22)",
+    outline: "1px solid rgba(37, 99, 235, 0.7)",
+  },
+  "&dark .cm-armory-preview-focus": {
+    backgroundColor: "rgba(96, 165, 250, 0.24)",
+    outline: "1px solid rgba(96, 165, 250, 0.75)",
+  },
+  "&light .cm-armory-preview-add": {
+    backgroundColor: "rgba(245, 158, 11, 0.22)",
+    outline: "1px dashed rgba(217, 119, 6, 0.85)",
+  },
+  "&dark .cm-armory-preview-add": {
+    backgroundColor: "rgba(251, 191, 36, 0.2)",
+    outline: "1px dashed rgba(251, 191, 36, 0.8)",
+  },
+  ".cm-armory-preview-empty": {
+    display: "inline-block",
+    width: "2px",
+    height: "1em",
+    margin: "0 -1px",
+    verticalAlign: "text-bottom",
+    pointerEvents: "none",
+  },
+});
+
+/** CodeMirror extension rendering live hover/focus preview ranges in TemplateEditor. */
+export const armoryPreviewHighlight = [previewHighlightField, previewHighlightTheme];
+
+/** Maps `{ from, to, kind }` highlight ranges from raw `text` offsets to CodeMirror document offsets. */
+export function mapRangesToDoc(text, ranges) {
+  if (!ranges?.length) return [];
+  const source = text || "";
+  return ranges
+    .map((r) => ({
+      from: docOffsetOf(source, r.from),
+      to: docOffsetOf(source, r.to),
+      kind: r.kind || "focus",
+    }))
+    .sort((a, b) => a.from - b.from || a.to - b.to);
+}
