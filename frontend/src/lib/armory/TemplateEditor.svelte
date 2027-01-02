@@ -52,6 +52,8 @@
 	export let highlightRanges = [];
 	/** Optional phone bottom-sheet handler for the Mark ribbon's `▾` triggers. */
 	export let onOpenMarkGroup = null;
+	/** Optional active group id when an external bottom sheet is open. */
+	export let activeMarkGroupId = null;
 
 	let editor;
 	let status = { offered: false, prettified: false, pending: false };
@@ -166,6 +168,7 @@
 		onClear={handleClear}
 		onHover={(ranges) => (ribbonHighlights = ranges)}
 		onOpenGroup={onOpenMarkGroup}
+		activeGroupId={activeMarkGroupId}
 	/>
 	<div class="armory-editor flex min-h-0 flex-1 flex-col overflow-hidden dark:bg-[#282c34]">
 		<EditableText

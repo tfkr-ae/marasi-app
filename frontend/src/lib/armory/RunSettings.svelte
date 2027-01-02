@@ -63,7 +63,9 @@
 	$: assignedCount = perPositionActive ? wire.resolvedByPosition.filter(Boolean).length : wire.wireWordlists.length;
 	$: blocked = launching || validating || !!validationError || (perPositionActive && positions.length > 0 && wire.missingCount > 0);
 
-	// Close an open position picker if that position disappears or mode changes.
+	// Close an open position picker if that position disappears, mode changes,
+	// or phone-sheet mode takes over.
+	$: if (onOpenPicker && openPicker !== null) openPicker = null;
 	$: if (typeof openPicker === "number" && !positions.some((p) => p.index === openPicker)) {
 		openPicker = null;
 	}

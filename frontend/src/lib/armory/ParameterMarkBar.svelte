@@ -7,6 +7,7 @@
 	// between `Values` and `Keys` / `Attrs`.
 	import { onDestroy } from "svelte";
 	import { Check, ChevronDown, Eraser, Plus } from "lucide-svelte";
+	import { pageSheet } from "../overlayIsolation.js";
 	import { buildSplitGroups } from "./templateParameters.js";
 
 	export let analysis = { categories: [], params: [], positions: [], bodyFormat: null };
@@ -16,6 +17,8 @@
 	export let onHover = () => {};
 	/** Optional phone bottom-sheet handler: receives `group` when `▾` is clicked. */
 	export let onOpenGroup = null;
+	/** Optional id of the group currently open in an external bottom sheet (for aria-expanded). */
+	export let activeGroupId = null;
 
 	const POPOVER_WIDTH = 264;
 
@@ -29,6 +32,7 @@
 	$: unmarkedAllValues = allValueParams.filter((p) => !p.marked);
 	$: markerCount = (analysis.positions || []).filter((p) => p.kind === "marker").length;
 	$: activeGroup = splitGroups.find((g) => g.id === openGroupId) ?? null;
+	$: if (onOpenGroup && openGroupId) closePopover(false);
 	$: if (openGroupId && !activeGroup) closePopover(false);
 	$: shownCategory = activeGroup ? activeCatForGroup(activeGroup) : null;
 	$: shownUnmarkedCount = shownCategory ? shownCategory.items.filter((p) => !p.marked).length : 0;
@@ -123,7 +127,9 @@
 	<div
 		data-horizontal-scroll
 		data-testid="armory-mark-bar"
-		class="flex flex-none flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-surface-500/25 bg-surface-100/70 px-3 py-1.5 text-xs dark:bg-surface-900/70 sm:flex-wrap sm:overflow-x-visible"
+		class="flex flex-none items-center gap-1.5 border-b border-surface-500/25 bg-surface-100/70 px-3 py-1.5 text-xs dark:bg-surface-900/70 {onOpenGroup
+			? 'flex-nowrap overflow-x-auto'
+			: 'flex-wrap'}"
 	>
 		<span class="flex-none text-3xs font-bold uppercase tracking-wide text-dim-55">Mark:</span>
 
@@ -183,7 +189,7 @@
 						class="flex h-full items-center border-l border-surface-500/25 px-1.5 hover:bg-surface-200/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 dark:hover:bg-surface-700/70"
 						aria-label="Pick specific {group.label.toLowerCase()}"
 						aria-haspopup="dialog"
-						aria-expanded={openGroupId === group.id}
+						aria-expanded={openGroupId === group.id || activeGroupId === group.id}
 						title="Pick specific {group.label.toLowerCase()}"
 						on:click={() => toggleGroupMenu(group)}
 					>
@@ -217,6 +223,7 @@
 		role="dialog"
 		aria-label="{activeGroup.label} parameters"
 		data-testid="mark-group-popover"
+		use:pageSheet={() => closePopover(false)}
 		class="fixed z-50 border border-surface-500/40 bg-surface-50 shadow-xl dark:bg-surface-800"
 		style={popoverStyle}
 		on:click|stopPropagation

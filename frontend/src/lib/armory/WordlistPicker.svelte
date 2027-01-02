@@ -7,6 +7,7 @@
 	import { createEventDispatcher, onMount } from "svelte";
 	import { Check, Eye, RefreshCw, RotateCcw, Search, X } from "lucide-svelte";
 	import { armoryStore } from "../../stores/armoryStore";
+	import { pageSheet } from "../overlayIsolation.js";
 	import { formatWordlistSize } from "./wordlistAssignment.js";
 
 	export let wordlists = [];
@@ -132,19 +133,23 @@
 
 {#if sheet}
 	<!-- Square bottom sheet for narrow/phone screens -->
-	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-	<div
-		class="fixed inset-0 z-[850] flex items-end bg-black/45"
-		data-testid="wordlist-picker-backdrop"
-		on:click={close}
-	>
+	<div class="fixed inset-0 z-[850] flex items-end">
+		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+		<div
+			class="absolute inset-0 bg-black/45"
+			data-sheet-backdrop
+			data-testid="wordlist-picker-backdrop"
+			on:click={close}
+		></div>
 		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
 		<div
 			role="dialog"
 			aria-modal="true"
 			aria-label={title}
 			data-testid="wordlist-picker"
-			class="flex max-h-[72vh] w-full flex-col border-t border-surface-500/40 bg-surface-50 shadow-2xl dark:bg-surface-800"
+			use:pageSheet={close}
+			class="armory-sheet relative flex max-h-[72vh] w-full flex-col border-t border-surface-500/40 bg-surface-50 shadow-2xl dark:bg-surface-800"
+			style="padding-bottom: var(--safe-bottom, 0px);"
 			on:click|stopPropagation
 		>
 			<div class="flex items-center justify-between gap-2 border-b border-surface-500/25 px-3 py-2 text-xs font-bold">
@@ -290,6 +295,7 @@
 		role="dialog"
 		aria-label={title}
 		data-testid="wordlist-picker"
+		use:pageSheet={close}
 		class="fixed z-50 border border-surface-500/40 bg-surface-50 shadow-xl dark:bg-surface-800"
 		style={popoverStyle}
 		on:click|stopPropagation
