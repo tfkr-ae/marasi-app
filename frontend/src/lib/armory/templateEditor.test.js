@@ -1,11 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorSelection, EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { history, redo, undo } from "@codemirror/commands";
 import { CompletionContext } from "@codemirror/autocomplete";
-import { armoryMarkerWrap } from "./templateEditor.js";
+import {
+  armoryMarkerWrap,
+  armoryPreviewHighlight,
+  mapRangesToDoc,
+  setPreviewHighlights,
+} from "./templateEditor.js";
+import {
+  analyzeTemplate,
+  buildAddChanges,
+  buildClearChanges,
+  buildToggleChanges,
+} from "./templateParameters.js";
 import { armoryCompletionSource } from "../autocomplete/armory.js";
 import { templateBody } from "./templateBody.js";
+import { createEditableText } from "../prettify/editableText.js";
 import { lineEndings } from "../prettify/lineEndings.js";
 import { templateLengthFollows } from "../prettify/templateLengthFollows.js";
 
@@ -269,4 +282,133 @@ test("typing or pasting @@ over selected body text wraps intact when templateLen
   // Pasting @@ with exact Content-Length also wraps intact.
   const pasted = pasteText(withLength(doc, EditorSelection.single(from, from + "admin".length)), "@@");
   assert.equal(pasted.doc.toString(), 'POST /api HTTP/1.1\nContent-Length: 16\n\n{"user":"@@admin@@"}');
+});
+
+function createEditableView(doc) {
+  let latest = doc;
+  const pane = createEditableText({
+    bodyOf: (text) => templateBody(text, ""),
+    followLength: (follows) => templateLengthFollows(follows, (text) => templateBody(text, "")),
+    onChange(text) {
+      latest = text;
+    },
+  });
+  pane.load({ id: "t1", text: doc });
+  const state = EditorState.create({
+    doc,
+    extensions: [history(), armoryMarkerWrap, armoryPreviewHighlight, pane.extension],
+  });
+  const view = {
+    state,
+    dispatch: (spec) => {
+      const startState = view.state;
+      const tr = spec.state ? spec : startState.update(spec);
+      view.state = tr.state;
+      const update = { startState, state: tr.state, docChanged: tr.docChanged, transactions: [tr] };
+      for (const listener of tr.state.facet(EditorView.updateListener)) listener(update);
+    },
+  };
+  pane.opened(view);
+  return {
+    pane,
+    view,
+    text: () => latest,
+    undo: () => undo(view),
+    redo: () => redo(view),
+  };
+}
+
+test("applyChanges executes auto-mark, single toggle, and clear as single undo steps preserving CRLF and Content-Length", () => {
+  const start = [
+    "POST /api?q=1&empty= HTTP/1.1",
+    "Host: app.example",
+    "Cookie: sid=abc; pref=dark",
+    "Content-Type: application/json",
+    "Content-Length: 19",
+    "",
+    '{"user":"@@admin@@.base64()"}',
+  ].join("\r\n");
+
+  const ed = createEditableView(start);
+
+  // 1. Add all unmarked values (query + cookies) in a single undo step; existing marker stays intact.
+  const allValues = analyzeTemplate(ed.text()).categories.filter((c) => c.isValue).flatMap((c) => c.items);
+  ed.pane.applyChanges(buildAddChanges(ed.text(), allValues));
+  const afterAdd = [
+    "POST /api?q=@@1@@&empty=@@@@ HTTP/1.1",
+    "Host: app.example",
+    "Cookie: sid=@@abc@@; pref=@@dark@@",
+    "Content-Type: application/json",
+    "Content-Length: 19",
+    "",
+    '{"user":"@@admin@@.base64()"}',
+  ].join("\r\n");
+  assert.equal(ed.text(), afterAdd);
+
+  // Single undo reverts all four added markers at once.
+  ed.undo();
+  assert.equal(ed.text(), start);
+  ed.redo();
+  assert.equal(ed.text(), afterAdd);
+
+  // 2. Toggle a single cookie off in one step.
+  const sid = analyzeTemplate(ed.text()).params.find((p) => p.category === "cookie-values" && p.name === "sid");
+  ed.pane.applyChanges(buildToggleChanges(ed.text(), sid));
+  assert.ok(ed.text().includes("Cookie: sid=abc; pref=@@dark@@"));
+
+  // 3. Clear all @@...@@ markers across head AND body in one step:
+  //    body fallback length drops from 19 (YWRtaW4=) to 16 (admin), so Content-Length updates to 16.
+  ed.pane.applyChanges(buildClearChanges(ed.text()));
+  const afterClear = [
+    "POST /api?q=1&empty= HTTP/1.1",
+    "Host: app.example",
+    "Cookie: sid=abc; pref=dark",
+    "Content-Type: application/json",
+    "Content-Length: 16",
+    "",
+    '{"user":"admin"}',
+  ].join("\r\n");
+  assert.equal(ed.text(), afterClear);
+
+  // Single undo restores all markers AND Content-Length: 19 together.
+  ed.undo();
+  assert.ok(ed.text().includes("Content-Length: 19\r\n"));
+  assert.ok(ed.text().includes('{"user":"@@admin@@.base64()"}'));
+  assert.ok(ed.text().includes("POST /api?q=@@1@@&empty=@@@@ HTTP/1.1"));
+});
+
+test("armoryPreviewHighlight maps CRLF ranges to CodeMirror doc decorations including empty spans", () => {
+  const doc = [
+    "GET /x?empty=&a=1 HTTP/1.1",
+    "Host: app.example",
+    "Cookie: sid=abc",
+    "",
+    "",
+  ].join("\r\n");
+
+  const analysis = analyzeTemplate(doc);
+  const emptyParam = analysis.params.find((p) => p.category === "query-values" && p.name === "empty");
+  const cookieParam = analysis.params.find((p) => p.category === "cookie-values" && p.name === "sid");
+
+  const ed = createEditableView(doc);
+  const mapped = mapRangesToDoc(doc, [
+    { from: cookieParam.rawFrom, to: cookieParam.rawTo, kind: "focus" },
+    { from: emptyParam.rawFrom, to: emptyParam.rawTo, kind: "add" },
+  ]);
+  assert.equal(ed.view.state.doc.sliceString(mapped[1].from, mapped[1].to), "abc");
+
+  ed.view.dispatch({ effects: setPreviewHighlights.of(mapped) });
+  const decos = ed.view.state.facet(EditorView.decorations).flatMap((d) => {
+    const set = typeof d === "function" ? d(ed.view) : d;
+    const out = [];
+    set.between(0, ed.view.state.doc.length, (from, to, val) => {
+      out.push({ from, to, cls: val.spec.class ?? (val.spec.widget ? "widget" : "") });
+    });
+    return out;
+  });
+  assert.equal(decos.length, 2);
+  assert.equal(decos[0].from, decos[0].to);
+  assert.equal(decos[0].cls, "widget");
+  assert.equal(ed.view.state.doc.sliceString(decos[1].from, decos[1].to), "abc");
+  assert.equal(decos[1].cls, "cm-armory-preview-focus");
 });

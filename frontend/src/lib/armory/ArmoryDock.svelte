@@ -62,6 +62,12 @@
 	export function toggleDock() {
 		dock?.toggle();
 	}
+	/** Takes a swipe another pane hands over (Dock's pullHandoff). */
+	export const pullHandoff = {
+		move: (gesture) => dock?.pullHandoff.move(gesture) ?? false,
+		end: (gesture) => dock?.pullHandoff.end(gesture),
+		cancel: () => dock?.pullHandoff.cancel(),
+	};
 	let expanded = savedExpanded.version === projectStateVersion ? savedExpanded.ids : new Set();
 	let expandedVersion = projectStateVersion;
 	$: if (projectStateVersion !== expandedVersion) {

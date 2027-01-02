@@ -15,7 +15,7 @@ import { textInSlices } from "../editorText.js";
 import { compact as compactInWorker, prettifyToSend, sendOffer } from "./client.js";
 import { canPrettify } from "./formatters.js";
 import { lengthFollows } from "./lengthFollows.js";
-import { endingsIn, endingsOf, lineEndings, sameEndings, textIn, withEndings } from "./lineEndings.js";
+import { endingsIn, endingsOf, lineEndings, mapChangesToDoc, sameEndings, textIn, withEndings } from "./lineEndings.js";
 import { isSpace } from "./lines.js";
 import { PRETTIFY_LIMIT, realTimer } from "./shownText.js";
 
@@ -397,6 +397,22 @@ export function createEditableText({
       const { state } = view;
       const doc = state.toText(next);
       view.dispatch({ changes: difference(state.doc.toString(), doc.toString()), effects: withEndings(state, endingsOf(next, doc.lines)), annotations: alone ? isolateHistory.of("full") : [] });
+    },
+
+    /**
+     * Applies batch change specs (given in the raw text's offsets) as a single
+     * undoable CodeMirror transaction, preserving line endings and triggering
+     * Content-Length updates.
+     */
+    applyChanges(changes, { alone = true } = {}) {
+      if (!view || !changes?.length) return;
+      const mapped = mapChangesToDoc(text, changes);
+      if (!mapped.length) return;
+      view.dispatch({
+        changes: mapped,
+        userEvent: "input",
+        annotations: alone ? isolateHistory.of("full") : [],
+      });
     },
 
     /** Looks at the text again after what `bodyOf` says of it changed. */

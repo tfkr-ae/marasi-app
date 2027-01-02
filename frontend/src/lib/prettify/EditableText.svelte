@@ -78,6 +78,10 @@
 	export const cancelPrettify = () => pane.cancel();
 	/** Puts a text in this one's place as an edit, which undo takes back (`alone`: in a step of its own). Setting `value` loads it instead. */
 	export const replaceText = (text, options) => pane.replaceText(text, options);
+	/** Applies raw-offset change specs as one undoable CodeMirror transaction, preserving line endings and Content-Length. */
+	export const applyChanges = (changes, options) => pane.applyChanges(changes, options);
+	/** Dispatches CodeMirror StateEffects (such as highlight decorations or scrollIntoView) onto the active EditorView. */
+	export const dispatchEffects = (effects) => view?.dispatch({ effects });
 	export const focus = () => view?.focus();
 
 	$: config = [

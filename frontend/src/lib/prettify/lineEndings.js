@@ -188,6 +188,32 @@ export function cycleEnding(state, number) {
 /** The state's text with its own line endings. */
 export const textIn = (state) => textWith(state.doc, state.field(field).runs);
 
+/**
+ * Converts a character offset in `text` (which may contain `\r\n` breaks) to
+ * the corresponding offset in CodeMirror's `\n`-normalized document.
+ */
+export function docOffsetOf(text, rawOffset) {
+  const limit = Math.max(0, Math.min(rawOffset, text.length));
+  let crlfs = 0;
+  for (let i = 0; i + 1 < limit; i++) {
+    if (text.charCodeAt(i) === 13 && text.charCodeAt(i + 1) === 10) {
+      crlfs++;
+      i++;
+    }
+  }
+  return limit - crlfs;
+}
+
+/** Maps `{ from, to?, insert }` change specs from raw `text` offsets to CodeMirror document offsets. */
+export function mapChangesToDoc(text, changes) {
+  if (!changes?.length) return [];
+  return changes.map((c) => {
+    const from = docOffsetOf(text, c.from);
+    const to = c.to === undefined ? from : docOffsetOf(text, c.to);
+    return { from, to, insert: c.insert ?? "" };
+  });
+}
+
 /** The text of `doc` with the endings `runs`. */
 export function textWith(doc, runs) {
   if (!runs.length || (runs.length === 1 && runs[0][0] === LF)) return doc.toString();
