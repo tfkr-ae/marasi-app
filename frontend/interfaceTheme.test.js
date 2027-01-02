@@ -87,3 +87,22 @@ test("the skill guide lists every supported rail.icon and keeps every relative l
     }
   }
 });
+
+test("splitters disable text selection on the divider and on the body while dragging", () => {
+  const styles = readFileSync(new URL("./src/lib/extensions/interface/sdk/styles.css", import.meta.url), "utf8");
+  const rule = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(styles);
+    assert.ok(match, `missing CSS rule for ${selector}`);
+    return match[1];
+  };
+  for (const selector of [
+    ".m-splitter-h",
+    ".m-splitter-v",
+    'body:has(.m-splitter-h[data-dragging="true"], .m-splitter-v[data-dragging="true"])',
+  ]) {
+    const body = rule(selector);
+    assert.match(body, /-webkit-user-select:\s*none;/, `${selector} should set -webkit-user-select: none`);
+    assert.match(body, /(?:^|[;\s])user-select:\s*none;/, `${selector} should set user-select: none`);
+  }
+});

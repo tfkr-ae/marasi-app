@@ -16,8 +16,8 @@ They are in a CSS layer, so any rule of yours wins. Plain elements (`body`, head
 | `m-pane-head` | A pane's title line. |
 | `m-pane-body` | The part of a pane that scrolls. |
 | `m-pad` | Room around text and fields. A table needs none. |
-| `m-splitter-h` | Vertical drag divider between side-by-side panes (horizontal resize). Set `data-dragging="true"` while dragging. Hidden when `m-panes` stacks on a narrow screen. |
-| `m-splitter-v` | Horizontal drag divider between stacked panes (vertical resize). Set `data-dragging="true"` while dragging. |
+| `m-splitter-h` | Vertical drag divider between side-by-side panes (horizontal resize). On `pointerdown`, call `event.preventDefault()` and `setPointerCapture(event.pointerId)`, and set `data-dragging="true"` while dragging (the SDK suppresses page text selection while `data-dragging="true"` is active). Hidden when `m-panes` stacks on a narrow screen. |
+| `m-splitter-v` | Horizontal drag divider between stacked panes (vertical resize). On `pointerdown`, call `event.preventDefault()` and `setPointerCapture(event.pointerId)`, and set `data-dragging="true"` while dragging (the SDK suppresses page text selection while `data-dragging="true"` is active). |
 | `m-pager` | Horizontal swipeable pane container (`scroll-snap-type: x mandatory`, `overscroll-behavior-x: contain`). Pair with `m-tabs` on a phone. |
 | `m-pager-pane` | One full-width snap pane inside `m-pager`. |
 | `m-card` | Framed surface container (`--m-panel` with a `--m-line` border) for grouped controls or detail cards. |
