@@ -12,9 +12,11 @@ import { interfaceLogs } from "../../../stores/interfaceLogsStore.js";
 import { interfaceStores } from "../../../stores/interfaceStoresStore.js";
 import { highlightPalette } from "../../../stores/highlightsStore.js";
 import { textScale } from "../../../stores/textSizeStore.js";
+import { marasiConfig, paneWrap, prettify as prettifyPrefs } from "../../../stores.js";
 import { rigContract } from "../../autocomplete/contract.js";
 import { CopyText, OpenFile, OpenLink, SaveFileAs } from "../../bindings/github.com/tfkr-ae/marasi-app/app.js";
 import { shortcutsForInterfaces } from "../../keybindings/app.js";
+import { diffInWorker } from "../../launchpad/diffInWorker.js";
 import { openMenu } from "../../menuSwipe.js";
 import { chefShown, mobile, phoneWidth } from "../../platform.js";
 import { prettify } from "../../prettify/client.js";
@@ -25,7 +27,24 @@ import { registerInterfaceBack } from "./back.js";
 import { themeOf } from "./theme.js";
 import { interfaceViews } from "./views.js";
 
-const theme = derived([modeCurrent, textScale, highlightPalette, phoneWidth], ([light, scale, palette, compact]) => themeOf({ light, scale, palette, compact }));
+const theme = derived(
+  [modeCurrent, textScale, highlightPalette, phoneWidth, mobile, marasiConfig, prettifyPrefs, paneWrap],
+  ([light, scale, palette, compact, isMobile, config, pretty, wrap]) =>
+    themeOf({
+      light,
+      scale,
+      palette,
+      compact,
+      mobile: isMobile,
+      editorPrefs: {
+        wrap_mode: config?.WrapMode,
+        prettify_request: pretty?.request,
+        prettify_response: pretty?.response,
+        wrap_request: wrap?.request,
+        wrap_response: wrap?.response,
+      },
+    }),
+);
 
 export const interfaceApp = (modalStore = getModalStore()) => ({
   // The extension's own routes, events and log.
@@ -61,6 +80,7 @@ export const interfaceApp = (modalStore = getModalStore()) => ({
     openFile: OpenFile,
     openLink: OpenLink,
     prettify,
+    diff: diffInWorker,
     chefShown,
     sendToCyberChef: sendToChef,
   },

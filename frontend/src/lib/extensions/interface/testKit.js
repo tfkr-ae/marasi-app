@@ -15,7 +15,20 @@ import { openBridge } from "./bridge.js";
 import { install } from "./sdk/install.js";
 
 /** What the interface's document came with, unless a test says. */
-const THEME = { mode: "light", text_scale: 1, highlights: {}, compact: false };
+const THEME = {
+  mode: "light",
+  text_scale: 1,
+  highlights: {},
+  compact: false,
+  mobile: false,
+  editor_prefs: {
+    wrap_mode: "auto",
+    prettify_request: true,
+    prettify_response: true,
+    wrap_request: true,
+    wrap_response: true,
+  },
+};
 
 const NO_TOUCH = { mobile: readable(false), openMenu: () => {} };
 const NO_SHORTCUTS = { keys: readable({ anywhere: [], outside_fields: [] }), press: () => false };

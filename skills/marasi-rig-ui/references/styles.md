@@ -178,7 +178,7 @@ Segments, tabs and rows that can be picked are one stop for Tab each. Arrow keys
 
 A touch screen gets taller buttons, fields, tabs and table rows (including compact `-sm` controls), wider splitter hit targets, and no flash on a tap. Tabs that don't fit scroll sideways. A narrow screen stacks `m-panes` and `m-field`.
 
-To let the researcher swipe horizontally between panes on a phone (such as Request, Response, and Diff), place `m-pager-pane` children inside an `m-pager` container paired with `m-tabs`:
+To let the researcher swipe horizontally between panes on a phone (such as Request, Response, and Diff), prefer `marasi.ui.create_pager(container, config)` (or `marasi.ui.create_pair_view` for HTTP pairs and `marasi.ui.create_dock` for collapsible sidebars), which automatically handle GPU `translate3d` swiping, axis locking, nested/dock handoff, CodeMirror selection guards, and Android Back. For simple CSS-only layouts without editors, place `m-pager-pane` children inside an `m-pager` container paired with `m-tabs`:
 
 - **Sync tabs with scroll:** listen for `scroll` (or `scrollend`) on `.m-pager`, compute `Math.round(pager.scrollLeft / pager.clientWidth)`, and update `aria-selected` on the matching tab. When a tab is clicked, scroll with `pager.scrollTo({ left: index * pager.clientWidth, behavior: "smooth" })`.
 - **Avoid horizontal-scroll and selection conflicts:** keep wide tables (`m-fill` + `max-width`) or code blocks constrained inside each `m-pager-pane`, and put `overscroll-behavior-x: contain` on any inner horizontal scroller so scrolling code or dragging text selection handles does not hijack pane swiping.

@@ -233,14 +233,24 @@ declare namespace Marasi {
     set_badge(badge: BadgeOptions | null): Promise<void>;
     /** Prettifies an HTTP message or code body off-thread using Marasi App's formatters. */
     prettify(text: string, options?: PrettifyOptions): Promise<PrettifyResult>;
+    /** Returns a curated Lucide SVG icon element matching Marasi App's stroke width and sizing. */
+    icon(name: IconName, options?: { size?: number }): SVGSVGElement;
+    /** Creates a resizable horizontal or vertical split container. */
+    create_split(container: HTMLElement, config?: SplitConfig): SplitHandle;
+    /** Creates a main-layout collapsible sidebar matching Marasi App's Dock (44 px strip, resize/snap-collapse, push/overlay swipes). */
+    create_dock(container: HTMLElement, config: DockConfig): DockHandle;
+    /** Creates a GPU-composited touch pager with tab bar, nested pager handoff, dock handoff, and CodeMirror selection guard. */
+    create_pager(container: HTMLElement, config: PagerConfig): PagerHandle;
     /** Opens a clamped, keyboard-navigable context menu on desktop, or a native bottom action sheet on phone (`compact`) screens. Resolves to the chosen item's `id`, or `null` if dismissed. */
     show_menu(items: MenuItem[], options?: ShowMenuOptions): Promise<string | null>;
     /** Mounts a virtualized `.m-table` with DOM row pooling, sticky headers, resizable/sortable columns, keyboard navigation, multi-select, and context menu hooks. */
     create_virtual_table<Row = any>(container: HTMLElement, config: VirtualTableConfig<Row>): VirtualTableHandle<Row>;
-    /** Creates a CodeMirror 6 editor with HTTP/code highlighting, theme sync, and in-editor find. Requires `"editor": true` in manifest.json. */
+    /** Creates a CodeMirror 6 editor with optional native 24 px header bar, long-string folding, and Prettify LRU. Requires `"editor": true` in manifest.json. */
     create_editor(container: HTMLElement, config?: EditorConfig): EditorHandle;
-    /** Creates a side-by-side or unified diff viewer. Requires `"editor": true` in manifest.json. */
+    /** Creates a worker-backed side-by-side or unified diff viewer. Requires `"editor": true` in manifest.json. */
     create_diff(container: HTMLElement, config: DiffConfig): DiffHandle;
+    /** Creates a Ledger-style dual-rail HTTP pair view with command strip, collapsible rails, and unified mobile swipe stage. Requires `"editor": true` in manifest.json. */
+    create_pair_view(container: HTMLElement, config?: PairViewConfig): PairViewHandle;
     /** The app's look now. The SDK's styles follow it by themselves. */
     readonly theme: Theme;
     on_theme(callback: (theme: Theme) => void): Unsubscribe;
@@ -302,8 +312,126 @@ declare namespace Marasi {
     text: string;
     changed: boolean;
   }
-  /** Lucide icon name accepted by `show_menu` (built-in subset, or any name supported by `marasi.ui.icon`). */
-  type IconName = string;
+  /** Curated Lucide icon names supported by `marasi.ui.icon`, `show_menu`, and `create_pair_view` rails. */
+  type IconName =
+    | "bookmark"
+    | "check"
+    | "chevron-down"
+    | "chevron-left"
+    | "chevron-right"
+    | "chevron-up"
+    | "code"
+    | "columns"
+    | "copy"
+    | "diff"
+    | "download"
+    | "external-link"
+    | "eye"
+    | "eye-off"
+    | "filter"
+    | "flag"
+    | "highlighter"
+    | "link"
+    | "maximize"
+    | "minimize"
+    | "more-horizontal"
+    | "panel-left-close"
+    | "panel-left-open"
+    | "panel-right-close"
+    | "panel-right-open"
+    | "pause"
+    | "pencil"
+    | "play"
+    | "plus"
+    | "refresh"
+    | "search"
+    | "send"
+    | "shield-alert"
+    | "sliders"
+    | "sparkles"
+    | "terminal"
+    | "trash"
+    | "unlink"
+    | "upload"
+    | "wrap-text"
+    | "x";
+  interface SplitConfig {
+    direction?: "horizontal" | "vertical";
+    ratio?: number;
+    min_a?: number;
+    min_b?: number;
+    /** Auto-stack into vertical layout on compact screens when horizontal (default: true). */
+    stack_on_compact?: boolean;
+    store?: Store<number>;
+    on_change?: (ratio: number) => void;
+  }
+  interface SplitHandle {
+    readonly first: HTMLElement;
+    readonly second: HTMLElement;
+    set_ratio(ratio: number): void;
+    readonly ratio: number;
+    destroy(): void;
+  }
+  interface DockConfig {
+    side?: "left" | "right";
+    /** Vertical text label on the 44px collapsed strip. */
+    label: string;
+    /** Desktop sizing limits in px (defaults: width 320, max_width 560, snap_width 64). */
+    width?: number;
+    max_width?: number;
+    snap_width?: number;
+    /** Initial desktop state; mobile starts collapsed once unless overridden. */
+    collapsed?: boolean;
+    peek_on_hover?: boolean;
+    /** Optional search button on the collapsed strip that expands and focuses this input. */
+    search_input?: () => HTMLElement | null;
+    store?: Store<{ width: number; collapsed: boolean }>;
+    /** Close on phone when an element inside marked `data-dock-pick` is tapped (default: true). */
+    close_on_pick?: boolean;
+    /** Register with `on_back` so Android Back closes an open overlay dock first (default: true). */
+    close_on_back?: boolean;
+    on_change?: (state: { collapsed: boolean; width: number }) => void;
+  }
+  interface DockPullHandoff {
+    readonly side: "left" | "right";
+    move(gesture: unknown): boolean;
+    end(gesture: unknown): void;
+    cancel(): void;
+  }
+  interface DockHandle {
+    readonly body: HTMLElement;
+    readonly header_slot: HTMLElement;
+    readonly main: HTMLElement;
+    /** Pass into `create_pager({ pull_left / pull_right })` for continuous edge-swipe handoff. */
+    readonly pull_handoff: DockPullHandoff;
+    expand(options?: { focus_search?: boolean }): void;
+    collapse(): void;
+    toggle(): void;
+    readonly state: Readonly<{ collapsed: boolean; width: number }>;
+    destroy(): void;
+  }
+  interface PagerPaneDef {
+    id: string;
+    label: string;
+    badge?: string;
+  }
+  interface PagerConfig {
+    panes: PagerPaneDef[];
+    active?: string;
+    /** Render and keep synced with an `.m-tabs` bar (default: true). */
+    tabs?: boolean;
+    swipe?: "compact" | "always" | "never";
+    pull_left?: DockPullHandoff;
+    pull_right?: DockPullHandoff;
+    on_change?: (id: string, index: number) => void;
+  }
+  interface PagerHandle {
+    pane(id: string): HTMLElement;
+    set_active(id: string, options?: { animate?: boolean }): void;
+    set_panes(panes: PagerPaneDef[]): void;
+    readonly active: string;
+    destroy(): void;
+  }
   type MenuItem =
     | {
         id: string;
@@ -388,33 +516,148 @@ declare namespace Marasi {
     destroy(): void;
   }
   type EditorLang = "http-request" | "http-response" | "json" | "html" | "js" | "css" | "xml" | "plain";
+  type WrapMode = "auto" | "enabled" | "disabled";
+  type EditorForm = "http" | "raw" | "hex";
+  interface EditorHeaderConfig {
+    title?: string;
+    controls?: {
+      prettify?: boolean;
+      wrap?: boolean;
+      search?: boolean;
+      copy?: boolean;
+      forms?: EditorForm[];
+    };
+    sync_prefs?: "request" | "response";
+  }
+  interface EditorState {
+    readonly prettified: boolean;
+    readonly wrap: boolean;
+    readonly wrap_paused: boolean;
+    readonly form: EditorForm;
+    readonly busy: boolean;
+  }
   interface EditorConfig {
     value?: string;
     lang?: EditorLang;
     readonly?: boolean;
     wrap?: boolean;
+    wrap_mode?: WrapMode;
+    prettified?: boolean;
+    form?: EditorForm;
+    header?: boolean | EditorHeaderConfig;
     on_change?: (value: string) => void;
+    on_state_change?: (state: EditorState) => void;
   }
   interface EditorHandle {
     get_value(): string;
-    set_value(value: string): void;
+    set_value(value: string, options?: { lang?: EditorLang; reset_scroll?: boolean }): void;
     set_lang(lang: EditorLang): void;
     set_readonly(readonly: boolean): void;
     set_wrap(wrap: boolean): void;
+    set_prettified(on: boolean): void;
+    set_form(form: EditorForm): void;
+    set_title(title: string): void;
     open_search(): void;
     focus(): void;
+    readonly header_slot: HTMLElement | null;
     destroy(): void;
   }
   interface DiffConfig {
     left: string;
     right: string;
+    left_label?: string;
+    right_label?: string;
     lang?: EditorLang;
     mode?: "side-by-side" | "unified";
     wrap?: boolean;
+    wrap_mode?: WrapMode;
+    prettified?: boolean;
+    form?: EditorForm;
+    header?: boolean | EditorHeaderConfig;
+  }
+  interface DiffStats {
+    readonly changed_lines: number;
+    readonly truncated: boolean;
   }
   interface DiffHandle {
     update(next: Partial<DiffConfig>): void;
+    get_stats(): DiffStats;
+    readonly header_slot: HTMLElement | null;
     destroy(): void;
+  }
+  interface DrawerRailAction {
+    id: string;
+    label: string;
+    icon: IconName;
+    shortcut?: string;
+    group?: string;
+    tone?: "default" | "danger";
+    active?: boolean;
+    disabled?: boolean;
+    badge_dot?: string;
+  }
+  interface DrawerRailConfig {
+    label: string;
+    expanded?: boolean;
+    store?: Store<boolean>;
+    /** Declarative icon rail (32px collapsed) + labeled shortcut rows (224px expanded). */
+    actions?: DrawerRailAction[];
+    on_action?: (id: string) => void;
+    /** Mount custom DOM into `handle.left_rail_body` / `right_rail_body` when expanded. */
+    custom_expanded?: boolean;
+  }
+  interface PairViewCommandStripConfig {
+    title?: string;
+    /** Top 2px highlight stripe colour, or null to hide. */
+    highlight?: string | null;
+    step?: { can_prev?: boolean; can_next?: boolean; on_step: (delta: -1 | 1) => void };
+    maximisable?: boolean;
+    on_maximise?: (maximised: boolean) => void;
+    on_close?: () => void;
+  }
+  interface PairViewData {
+    request?: string;
+    response?: string;
+    request_lang?: EditorLang;
+    response_lang?: EditorLang;
+    request_title?: string;
+    response_title?: string;
+  }
+  interface PairViewConfig {
+    value?: PairViewData;
+    readonly?: boolean;
+    command_strip?: boolean | PairViewCommandStripConfig;
+    left_rail?: DrawerRailConfig;
+    right_rail?: DrawerRailConfig;
+    controls?: EditorHeaderConfig["controls"];
+    /** Sync Prettify/Wrap defaults from `theme.editor_prefs` (default: true). */
+    sync_prefs?: boolean;
+    extra_panes?: { id: string; label: string; position?: "before" | "after" }[];
+    on_change?: (side: "request" | "response", value: string) => void;
+    on_pane_change?: (pane_id: string) => void;
+  }
+  interface PairViewHandle {
+    set_pair(data: PairViewData): void;
+    load_pair(pair_id: ID): Promise<void>;
+    set_highlight(color: string | null): void;
+    set_command_title(title: string): void;
+    set_rail_actions(side: "left" | "right", actions: DrawerRailAction[]): void;
+    set_rail_expanded(side: "left" | "right", expanded: boolean): void;
+    set_active_pane(id: string): void;
+    readonly request_editor: EditorHandle;
+    readonly response_editor: EditorHandle;
+    readonly command_slot: HTMLElement | null;
+    readonly left_rail_body: HTMLElement | null;
+    readonly right_rail_body: HTMLElement | null;
+    extra_pane(id: string): HTMLElement | null;
+    destroy(): void;
+  }
+  interface EditorPrefs {
+    readonly wrap_mode: WrapMode;
+    readonly prettify_request: boolean;
+    readonly prettify_response: boolean;
+    readonly wrap_request: boolean;
+    readonly wrap_response: boolean;
   }
   interface Theme {
     readonly mode: "light" | "dark";
@@ -424,6 +667,9 @@ declare namespace Marasi {
     readonly highlights: Readonly<Record<number, string>>;
     /** Whether the app has its phone layout. */
     readonly compact: boolean;
+    /** True on iOS/Android even at tablet/unfolded widths (mirrors `html.mobile`). */
+    readonly mobile: boolean;
+    readonly editor_prefs: EditorPrefs;
   }
 
   // ---- Traffic. Reading needs traffic:read, and changing traffic:write ----
