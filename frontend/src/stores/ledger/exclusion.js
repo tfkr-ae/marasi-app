@@ -1,5 +1,5 @@
 // What the project hides from the Ledger, by content type and by source: loading both settings with the project (populate, resync), saving them, the app defaults, and the Hidden menu's counts. What the rows left out is results.excluded (window.js).
-import { normalizeSources } from "../../lib/ledger/sources.js";
+import { normalizeSources, SOURCES } from "../../lib/ledger/sources.js";
 import { normalizeExclusion } from "../contentTypeExclusion.js";
 import { sameList } from "./state.js";
 
@@ -34,11 +34,21 @@ export function createExclusion(core, api, win) {
   const sources = {
     name: "hidden sources",
     fields: { list: "sourceExclusion", own: "ownSources", failed: "sourcesFailed", byDefault: "defaultSources" },
-    normalize: normalizeSources,
+    normalize: (values) => {
+      const normalized = normalizeSources(values);
+      const allowed = core.current.supportedSources;
+      return allowed ? normalized.filter((id) => allowed.includes(id)) : normalized;
+    },
+    normalizeDefault: normalizeSources,
     canHide: () => core.current.sourcesSupported,
     read: async () => {
       const read = await api.getSources();
-      return { sourceExclusion: read.sources, ownSources: read.own, sourcesSupported: read.supported };
+      return {
+        sourceExclusion: read.sources,
+        ownSources: read.own,
+        sourcesSupported: read.supported,
+        supportedSources: read.supportedSources ?? (read.supported ? SOURCES.map(({ id }) => id) : []),
+      };
     },
     set: (list) => api.setSources(list),
     reset: () => api.resetSources(),
@@ -187,12 +197,13 @@ export function createExclusion(core, api, win) {
 
   // Replaces the app default. A project that follows it hides the new list at
   // once, unless its Marasi can't.
-  async function saveDefault({ fields, normalize, canHide, setDefault, reread }, values) {
-    const next = normalize(values);
+  async function saveDefault({ fields, normalize, normalizeDefault = normalize, canHide, setDefault, reread }, values) {
+    const next = normalizeDefault(values);
+    const effectiveNext = normalize(next);
     const { [fields.byDefault]: byDefault, [fields.list]: list, [fields.own]: own, [fields.failed]: failed } = core.current;
     const version = projectVersion;
     const follows = own === false && !failed && canHide();
-    update((state) => ({ ...state, [fields.byDefault]: next, ...(follows && { [fields.list]: next }) }));
+    update((state) => ({ ...state, [fields.byDefault]: next, ...(follows && { [fields.list]: effectiveNext }) }));
     try {
       await setDefault(next);
     } catch (err) {

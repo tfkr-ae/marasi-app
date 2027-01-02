@@ -67,11 +67,11 @@ The list of content types the ledger hides, in both the live view and query resu
 _Avoid_: filter, content type filter
 
 **Source**:
-Where a request/response pair was sent from: an Armory run, a Launch from a launchpad, or neither, for ordinary captured traffic. It never changes, so adding a captured pair to a launchpad doesn't make Launchpad its source, and a pair keeps Armory as its source after its run is deleted.
+Where a request/response pair was sent from: an Armory run, a Launch from a launchpad, a Rig (or Workshop RequestBuilder), or none of these, for ordinary captured traffic. It never changes, so adding a captured pair to a launchpad doesn't make Launchpad its source, and a pair keeps Armory as its source after its run is deleted.
 _Avoid_: origin (the server a pair went to), tool, type
 
 **Source exclusion**:
-The sources the ledger hides, in both the live view and query results. A project follows the app's default, which hides Armory and shows Launchpad, until the researcher changes the project's own choice.
+The sources the ledger hides, in both the live view and query results. A project follows the app's default, which hides Armory and shows Launchpad and Rigs, until the researcher changes the project's own choice.
 _Avoid_: filter, source filter, mark
 
 **Column layout**:

@@ -42,6 +42,10 @@ export const page = (link, win) => {
       confirm: (options) => link.request("ui.confirm", options),
       /** Prettifies an HTTP message or code body off-thread using Marasi App's formatters. */
       prettify: (text, options) => link.request("ui.prettify", text, options),
+      /** Runs `callback` when an action or notification opens this interface with a `focus` value. */
+      on_focus: (callback) => link.listen("ui", "focus", callback),
+      /** Sets or clears this rig's rail tile badge (`null` or `{}` clears). */
+      set_badge: (badge) => link.request("ui.set_badge", badge ?? null),
     },
   };
 };

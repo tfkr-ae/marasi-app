@@ -32,7 +32,9 @@ const MAX_CONFIRM_TITLE = 120;
 const MAX_CONFIRM_MESSAGE = 1000;
 const MAX_CONFIRM_BUTTON = 40;
 const MAX_PRETTIFY_CHARS = 2 * 1024 * 1024;
+const MAX_BADGE_COUNT = 2147483647;
 const PRETTIFY_KINDS = ["http-request", "http-response", "json", "html", "js", "css", "xml", "lua"];
+const BADGE_TONES = ["neutral", "warning", "error"];
 const ACCEPT_PATTERN = /^(?:\*\.)?\.?[a-zA-Z0-9][a-zA-Z0-9._+-]{0,31}$/;
 
 // By mount: its toaster, when it last opened a link, and in-flight prettify abort controllers.
@@ -59,6 +61,7 @@ async function used(mount, what) {
 
 const kindOf = oneOf(...TOAST_KINDS);
 const prettifyKindOf = oneOf(...PRETTIFY_KINDS);
+const badgeToneOf = oneOf(...BADGE_TONES);
 const acceptPattern = (value, what) => {
   const text = string(value, what).trim();
   if (!ACCEPT_PATTERN.test(text)) throw refuse("invalid_argument", `${what} must be a file extension such as ".json"`);
@@ -78,11 +81,24 @@ function toast(mount, message, kind) {
 
 async function open(mount, target) {
   const { open: to } = toResult({ open: target });
-  if (!to) throw refuse("invalid_argument", "The target must be a pair, finding, test_case or launchpad with its id, or a query");
+  if (!to || to.type === "interface") throw refuse("invalid_argument", "The target must be a pair, finding, test_case or launchpad with its id, or a query");
   const { toaster } = stateOf(mount);
   // Not from a hidden page, nor from under a dialog.
   const still = () => mount.isShown() && !modalOpen(mount);
   if (!still() || !(await mount.app.page.followerFor(toaster)(to, still))) throw refuse("not_shown", "ui.open works only while the interface is on screen");
+}
+
+function setBadge(mount, badge) {
+  if (isNil(badge)) {
+    mount.app.badges?.set(mount.id, null);
+    return;
+  }
+  const given = fields(
+    badge,
+    { count: whole(0, MAX_BADGE_COUNT), dot: boolean, tone: badgeToneOf },
+    { what: "badge" },
+  );
+  mount.app.badges?.set(mount.id, given);
 }
 
 async function copy(mount, text) {
@@ -201,8 +217,18 @@ export const page = {
     "ui.open_file": { permission: null, run: openFile },
     "ui.confirm": { permission: null, run: confirm },
     "ui.prettify": { permission: null, run: prettifyText },
+    "ui.set_badge": { permission: null, run: setBadge },
     // What the SDK sends for a clicked link; it offers no method for it.
     "ui.link": { permission: null, run: followLink },
+  },
+  sources: {
+    ui: {
+      permission: null,
+      listen(mount, name, send) {
+        if (name !== "focus") throw refuse("unknown_event", `ui has no event ${name}, only: focus`);
+        return mount.app.focus?.subscribe(mount.id, send) ?? (() => {});
+      },
+    },
   },
   start: (mount) => () => {
     const state = states.get(mount);

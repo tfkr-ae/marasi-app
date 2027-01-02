@@ -71,13 +71,13 @@ test("no query sends no selection, and cursors pass through", async () => {
 
 test("hidden sources go with the all-traffic counts and with the query's selection", async () => {
   const { api, client } = setup({ levels: [], sitemap: { complete: true } });
-  await api.listSitemapLevels({ Nodes: [""], Cursors: {}, Limit: 50, Query: "note:*", AsOf: "0190", Matching: false, Exclusion: [], Sources: ["armory"] });
+  await api.listSitemapLevels({ Nodes: [""], Cursors: {}, Limit: 50, Query: "note:*", AsOf: "0190", Matching: false, Exclusion: [], Sources: ["armory", "rig"] });
   assert.deepEqual(client.calls.at(-1).body, {
     nodes: [""],
     scope: "all",
     exclusion: [],
-    source_exclusion: ["armory"],
-    selection: { query: "note:*", exclusion: [], source_exclusion: ["armory"], as_of: "0190" },
+    source_exclusion: ["armory", "rig"],
+    selection: { query: "note:*", exclusion: [], source_exclusion: ["armory", "rig"], as_of: "0190" },
     limit: 50,
   });
 });

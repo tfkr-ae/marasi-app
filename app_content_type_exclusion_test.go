@@ -41,7 +41,7 @@ func TestAppDefaultSourcesPersistInTheAppConfig(t *testing.T) {
 	app := loadConfigApp(t, dir)
 	assertStrings(t, []string{"armory"}, app.GetDefaultSourceExclusion())
 
-	for _, want := range [][]string{{"armory", "launchpad"}, {}} {
+	for _, want := range [][]string{{"armory", "launchpad", "rig"}, {"rig"}, {}} {
 		if err := app.SetDefaultSourceExclusion(want); err != nil {
 			t.Fatalf("setting the default sources to %q: %v", want, err)
 		}

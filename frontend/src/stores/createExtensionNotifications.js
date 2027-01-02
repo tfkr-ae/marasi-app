@@ -19,7 +19,7 @@ const MUTED_PREFIX = "extension.muted.";
 export const NEXT_TOAST_MS = 1000;
 
 /** `client` is the service client, and `call` the extensions store's, which carries the Project token. */
-export function createExtensionNotifications(client, call) {
+export function createExtensionNotifications(client, call, { canOpenInterface = () => true } = {}) {
   const muted = writable(new Set());
   // Bumped by clear: what was out for the last project changes nothing.
   let generation = 0;
@@ -47,7 +47,7 @@ export function createExtensionNotifications(client, call) {
     });
 
   function show(lane) {
-    const { name, message, open } = lane.next;
+    const { id, name, message, open } = lane.next;
     const count = (lane.toast ? lane.count : 0) + lane.waiting;
     const replaced = lane.toast;
     Object.assign(lane, { toast: null, next: null, count, waiting: 0 });
@@ -57,7 +57,9 @@ export function createExtensionNotifications(client, call) {
       if (status === "closed" && lane.toast === id) lane.toast = null;
     };
     const { toastStore, follow } = screen;
-    lane.toast = open ? toastJump(toastStore, text, "Show", () => follow(open), { callback }) : toastDone(toastStore, text, { callback });
+    lane.toast = open
+      ? toastJump(toastStore, text, "Show", () => follow(open, () => true, { rigId: id }), { callback })
+      : toastDone(toastStore, text, { callback });
     lane.timer = setTimeout(() => {
       lane.timer = null;
       if (lane.next) show(lane);
@@ -172,11 +174,12 @@ export function createExtensionNotifications(client, call) {
     /** extension.event: only `notify` is for the researcher. */
     onEvent({ id, name, event, payload }) {
       if (event !== "notify" || get(muted).has(id)) return;
-      const { message, open } = toResult(payload);
+      const { message, open: parsedOpen } = toResult(payload);
       if (!message) return;
+      const open = parsedOpen?.type === "interface" && !canOpenInterface(id) ? null : parsedOpen;
       if (!lanes.has(id)) lanes.set(id, { toast: null, count: 0, next: null, waiting: 0, timer: null });
       const lane = lanes.get(id);
-      lane.next = { name, message, open };
+      lane.next = { id, name, message, open };
       lane.waiting++;
       showWaiting();
     },

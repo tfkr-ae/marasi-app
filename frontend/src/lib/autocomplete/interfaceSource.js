@@ -53,6 +53,8 @@ export const SDK_METHODS = {
       open_file: { type: "method", args: '({ accept: ["${1:.json}"] })', detail: "(opts?) -> Promise<OpenedFile | null>", info: "Opens a native file picker straight after a user gesture." },
       confirm: { type: "method", args: '({ title: "${1:Confirm}", message: "${2:Are you sure?}" })', detail: "(opts) -> Promise<boolean>", info: "Shows a native confirmation modal prefixed with the rig's name." },
       on_back: { type: "method", args: "(() => {\n  ${1:return true;}\n})", detail: "(handler) -> Unsubscribe", info: "Intercepts mobile Back (Android Back) while visible." },
+      on_focus: { type: "method", args: "((focus) => {\n  ${1}\n})", detail: "(cb) -> Unsubscribe", info: "Runs when an action or notification opens this interface with a focus value." },
+      set_badge: { type: "method", args: '({ count: ${1:1}, tone: "${2:neutral}" })', detail: "(badge | null) -> Promise<void>", info: "Sets or clears this rig's rail tile badge." },
       prettify: { type: "method", args: '(${1:text}, { kind: "${2:http-response}" })', detail: "(text, opts?) -> Promise<{ text, changed }>", info: "Prettifies an HTTP message or code body off-thread." },
       create_editor: { type: "method", args: '(${1:container}, { value: ${2:""}, lang: "${3:http-response}" })', detail: "(el, config?) -> EditorHandle", info: 'Creates a CodeMirror 6 editor (requires "editor": true in manifest.json).' },
       create_diff: { type: "method", args: '(${1:container}, { left: ${2:a}, right: ${3:b}, lang: "${4:http-response}" })', detail: "(el, config) -> DiffHandle", info: 'Creates a side-by-side or unified diff viewer (requires "editor": true in manifest.json).' },

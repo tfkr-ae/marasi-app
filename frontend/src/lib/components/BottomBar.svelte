@@ -118,7 +118,9 @@
 							<svelte:component this={item.icon} size="20" aria-hidden="true" />
 							{#if item.badge}
 								<span
-									class="badge-icon variant-filled-primary absolute left-1/2 -top-1.5 ml-1 h-auto min-w-[1.125rem] w-auto px-1 py-px text-3xs leading-none ring-2 ring-surface-50 dark:ring-surface-800"
+									class="badge-icon {item.badgeClass || 'variant-filled-primary'} absolute left-1/2 -top-1.5 ml-1 h-auto min-w-[1.125rem] w-auto px-1 py-px text-3xs leading-none tabular-nums ring-2 ring-surface-50 dark:ring-surface-800"
+									data-testid={item.badgeTestId}
+									data-tone={item.badgeTone}
 									>{item.badge}</span
 								>
 							{/if}
@@ -126,6 +128,7 @@
 								<span
 									class="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-surface-50 dark:ring-surface-800 {item.dot}"
 									data-testid="bottom-bar-more-{item.id}-dot"
+									data-tone={item.dotTone}
 									aria-hidden="true"
 								></span>
 							{/if}

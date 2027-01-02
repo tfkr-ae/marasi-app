@@ -12,7 +12,7 @@ const QUERY = {
   query: string,
   q: string,
   exclude: listOf(string),
-  exclude_source: listOf(oneOf("armory", "launchpad")),
+  exclude_source: listOf(oneOf("armory", "launchpad", "rig")),
   as_of: id,
 };
 const LIST = { ...QUERY, order_by: string, cursor: string, direction: oneOf("forward", "backward"), limit: whole(1, 500) };

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { get, writable } from "svelte/store";
 import { createExtensionsApi } from "../../stores/extensionsApi.js";
 import { createExtensionsStore } from "../../stores/createExtensionsStore.js";
+import { createInterfaceFocus } from "../../stores/createInterfaceFocus.js";
 import { fakeServiceClient } from "../../stores/fakeServiceClient.js";
 import { selectionIds } from "../../stores/selectionIds.js";
 import { extensionItems, MAX_ITEMS } from "./actionItems.js";
@@ -22,7 +23,7 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 // `answer` is what the extension's route returns or does; `routes` adds the
 // project's records and traffic.
-async function setup({ answer = () => ({}), routes = {}, confirm } = {}) {
+async function setup({ answer = () => ({}), routes = {}, confirm, interfacesList = [{ id: "auto" }] } = {}) {
   const marasi = { digest: "d1", token: "run.1" };
   const sent = [];
   const client = fakeServiceClient({
@@ -64,15 +65,25 @@ async function setup({ answer = () => ({}), routes = {}, confirm } = {}) {
     went.push(to);
     path.set(to.split("?")[0]);
   };
-  const follow = createFollower({ client, goto, ledger, logbook, toastStore });
+  const interfaces = writable(interfacesList);
+  const focus = createInterfaceFocus();
+  const follow = createFollower({ client, goto, ledger, logbook, toastStore, interfaces, focus });
   const run = (action, selection) =>
     runAction(
       { extension: { id: "auto", name: "Auto", digest: "d1" }, action: { id: "mark", label: "Mark", on: "pair", route: "mark", ...action } },
       selection,
-      { extensions, resolve: (s, max) => selectionIds(client, s, max), path, follow, toastStore, modalStore },
+      {
+        extensions,
+        resolve: (s, max) => selectionIds(client, s, max),
+        path,
+        follow,
+        canOpenInterface: (id) => get(interfaces).some((e) => e.id === id),
+        toastStore,
+        modalStore,
+      },
     );
   const said = () => toasts.map((t) => (t.action ? `${t.message} [${t.action.label}]` : t.message));
-  return { marasi, client, extensions, path, modals, asked, sent, went, toasts, closed, said, run };
+  return { marasi, client, extensions, path, modals, asked, sent, went, toasts, closed, said, run, interfaces, focus };
 }
 
 const row = (n) => ({ id: `p${n}` });
@@ -249,11 +260,52 @@ test("a modal open when the action ends keeps the researcher where they are", as
   assert.deepEqual([went, said()], [[], ["Auto: Mark finished [Show]"]]);
 });
 
-test("an open that isn't one of the five targets is ignored", () => {
-  for (const open of ["/settings", { type: "url", url: "https://x.test" }, { type: "pair", id: "https://x.test" }, { type: "query", query: " " }, { type: "constructor", id: ID }]) {
-    assert.deepEqual(toResult({ message: "Done", open }), { message: "Done", open: null });
+test("an open that isn't a valid target is ignored", () => {
+  for (const open of [
+    "/settings",
+    { type: "url", url: "https://x.test" },
+    { type: "pair", id: "https://x.test" },
+    { type: "query", query: " " },
+    { type: "constructor", id: ID },
+    { type: "interface", id: ID },
+    { type: "interface", rig_id: ID },
+    { type: "interface", extension_id: ID },
+    { type: "interface", target: "other" },
+    { type: "interface", focus: "ok", extra: 1 },
+    { type: "interface", focus: "" },
+    { type: "interface", focus: "   " },
+    { type: "interface", focus: null },
+    { type: "interface", focus: 42 },
+  ]) {
+    assert.deepEqual(toResult({ message: "Done", open }), { message: "Done", open: null }, JSON.stringify(open));
   }
+  assert.deepEqual(toResult({ message: "Done", open: { type: "interface" } }), { message: "Done", open: { type: "interface" } });
+  assert.deepEqual(toResult({ message: "Done", open: { type: "interface", focus: "row-42" } }), {
+    message: "Done",
+    open: { type: "interface", focus: "row-42" },
+  });
   for (const value of [null, "x", [], { message: 3 }]) assert.deepEqual(toResult(value), { message: "", open: null });
+});
+
+test("an action returning open: { type: 'interface', focus } opens the invoked rig's own interface and delivers focus", async () => {
+  const { run, went, said, focus } = await setup({ answer: () => ({ open: { type: "interface", focus: "finding-7" } }) });
+  await run({}, { ids: ["a"] });
+  assert.deepEqual([went, said()], [["/extension/auto"], []]);
+  // Cold open: focus is buffered until the interface subscribes.
+  const received = [];
+  focus.subscribe("auto", (value) => received.push(value));
+  assert.deepEqual(received, ["finding-7"]);
+
+  // Without an enabled/allowed interface (no interface or iOS interfaces off), ignore cleanly without a dead Show toast.
+  const disabled = await setup({
+    answer: () => ({ message: "Queued", open: { type: "interface", focus: "finding-7" } }),
+    interfacesList: [],
+  });
+  await disabled.run({}, { ids: ["a"] });
+  assert.deepEqual([disabled.went, disabled.said()], [[], ["Auto: Queued"]]);
+  const disabledReceived = [];
+  disabled.focus.subscribe("auto", (value) => disabledReceived.push(value));
+  assert.deepEqual(disabledReceived, []);
 });
 
 test("a refusal shows the extension's own message, else why Marasi refused", async (t) => {

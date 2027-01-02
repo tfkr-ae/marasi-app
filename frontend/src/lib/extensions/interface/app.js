@@ -4,6 +4,8 @@ import { getModalStore, getToastStore, modeCurrent } from "@skeletonlabs/skeleto
 import { derived } from "svelte/store";
 import { extensionsApi, extensionsStore } from "../../../stores/extensionsStore.js";
 import { interfaceApprovals } from "../../../stores/interfaceApprovalsStore.js";
+import { interfaceBadges } from "../../../stores/interfaceBadgesStore.js";
+import { interfaceFocus } from "../../../stores/interfaceFocusStore.js";
 import { interfaceStarts } from "../../../stores/interfaceStartsStore.js";
 import { interfaceLogs } from "../../../stores/interfaceLogsStore.js";
 import { interfaceStores } from "../../../stores/interfaceStoresStore.js";
@@ -58,6 +60,10 @@ export const interfaceApp = (modalStore = getModalStore()) => ({
 
   // Mobile step-back (Android Back).
   back: { register: registerInterfaceBack },
+
+  // Focus delivery (open: { type: "interface", focus }) and rail tile badges.
+  focus: interfaceFocus,
+  badges: interfaceBadges,
 
   // The researcher's shortcuts.
   shortcuts: shortcutsForInterfaces,

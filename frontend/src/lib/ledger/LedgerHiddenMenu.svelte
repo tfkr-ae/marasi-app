@@ -38,6 +38,7 @@
 	const ownSources = select(ledgerStore, (state) => state.ownSources);
 	const sourcesFailed = select(ledgerStore, (state) => state.sourcesFailed);
 	const sourcesSupported = select(ledgerStore, (state) => state.sourcesSupported);
+	const supportedSources = select(ledgerStore, (state) => state.supportedSources);
 	const typeCounts = select(ledgerStore, (state) => state.typeCounts);
 
 	let open = false;
@@ -52,6 +53,7 @@
 	let changing = Promise.resolve();
 	let idleOpen = false;
 
+	$: shownSources = $supportedSources ? SOURCES.filter(({ id }) => $supportedSources.includes(id)) : SOURCES;
 	$: primary = primaryVariant($modeCurrent);
 	$: lists = typeLists($typeCounts.counts, $exclusion, find);
 	// Types with traffic, so a chip also covers those it claims by suffix.
@@ -249,7 +251,7 @@
 					aria-labelledby="ledgerSourcesTitle"
 				>
 					<div id="ledgerSourcesTitle" class="px-3 pb-1 pt-2 text-xs uppercase tracking-wide opacity-70">Sources</div>
-					{#each SOURCES as { id, label } (id)}
+					{#each shownSources as { id, label } (id)}
 						{@const hidden = $sourceExclusion.includes(id)}
 						{@const count = $typeCounts.sources[id]}
 						<label

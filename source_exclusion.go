@@ -14,7 +14,7 @@ import (
 const sourceExclusionConfigKey = "ledger_source_exclusion"
 
 // hideableSources are the sources Marasi can leave out of a read.
-var hideableSources = []string{"armory", "launchpad"}
+var hideableSources = []string{"armory", "launchpad", "rig"}
 
 // seededSourceExclusion is the app default until the researcher changes it.
 var seededSourceExclusion = []string{"armory"}

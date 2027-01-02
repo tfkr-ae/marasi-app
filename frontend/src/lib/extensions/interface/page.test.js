@@ -105,7 +105,9 @@ test("open goes to the five targets, with ui:navigate, only while the interface 
   for (const target of [PAIR, { type: "query", query: "status:500" }]) await kit.marasi.ui.open(target);
   const gone = kit.did.splice(0);
   assert.deepEqual(gone, [["open", PAIR], ["open", { type: "query", query: "status:500" }]]);
-  for (const target of [{ type: "url", url: "https://example.com" }, { type: "pair", id: "../x" }, null]) assert.equal((await refusalOf(kit.marasi.ui.open(target))).code, "invalid_argument");
+  for (const target of [{ type: "url", url: "https://example.com" }, { type: "pair", id: "../x" }, { type: "interface" }, { type: "interface", focus: "x" }, null]) {
+    assert.equal((await refusalOf(kit.marasi.ui.open(target))).code, "invalid_argument");
+  }
   kit.page.modalStore.trigger({ component: "ApproveExtension" });
   kit.did.length = 0;
   assert.equal((await refusalOf(kit.marasi.ui.open(PAIR))).code, "not_shown");
@@ -326,4 +328,65 @@ test("opt-in editor throws without editor bundle and consumes factory when injec
   assert.equal(ui.create_editor("el", { lang: "json" }).get_value(), "ok");
   ui.create_diff("el", { left: "a", right: "b" });
   assert.deepEqual(calls.map(([kind]) => kind), ["editor", "diff"]);
+});
+
+test("ui.on_focus buffers the latest cold-open focus and delivers live updates", async (t) => {
+  const kit = await openOnPage();
+  t.after(kit.close);
+
+  // Multiple focuses before subscribing: only the latest is delivered on subscribe.
+  kit.focus.deliver("archive", "first");
+  kit.focus.deliver("archive", "latest");
+  const seen = [];
+  const off = kit.marasi.ui.on_focus((value) => seen.push(value));
+  await kit.marasi.log("in order");
+  await settled();
+  assert.deepEqual(seen, ["latest"]);
+
+  // Live delivery while subscribed.
+  kit.focus.deliver("archive", "live-2");
+  await kit.marasi.log("in order");
+  await settled();
+  assert.deepEqual(seen, ["latest", "live-2"]);
+
+  // Unsubscribing stops delivery; subsequent focus buffers until next subscribe.
+  off();
+  await kit.marasi.log("in order");
+  kit.focus.deliver("archive", "after-off");
+  await settled();
+  assert.deepEqual(seen, ["latest", "live-2"]);
+  const seen2 = [];
+  const off2 = kit.marasi.ui.on_focus((value) => seen2.push(value));
+  await kit.marasi.log("in order");
+  await settled();
+  assert.deepEqual(seen2, ["after-off"]);
+  off2();
+
+  assert.throws(() => kit.marasi.ui.on_focus("not-a-fn"), TypeError);
+});
+
+test("ui.set_badge validates inputs, updates the badge store, and clears on null/{}/zero", async (t) => {
+  const kit = await openOnPage();
+  t.after(kit.close);
+
+  await kit.marasi.ui.set_badge({ count: 3, tone: "error" });
+  assert.deepEqual(get(kit.badges), { archive: { count: 3, dot: false, tone: "error" } });
+
+  await kit.marasi.ui.set_badge({ dot: true });
+  assert.deepEqual(get(kit.badges), { archive: { count: 0, dot: true, tone: "neutral" } });
+
+  await kit.marasi.ui.set_badge({ count: 0, dot: false, tone: "warning" });
+  assert.deepEqual(get(kit.badges), {});
+
+  await kit.marasi.ui.set_badge({ count: 5, tone: "warning" });
+  await kit.marasi.ui.set_badge({});
+  assert.deepEqual(get(kit.badges), {});
+
+  await kit.marasi.ui.set_badge({ count: 1 });
+  await kit.marasi.ui.set_badge(null);
+  assert.deepEqual(get(kit.badges), {});
+
+  for (const bad of [{ count: -1 }, { count: 1.5 }, { count: "3" }, { dot: "yes" }, { tone: "loud" }, { extra: 1 }, "3", []]) {
+    assert.equal((await refusalOf(kit.marasi.ui.set_badge(bad))).code, "invalid_argument", JSON.stringify(bad));
+  }
 });

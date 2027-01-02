@@ -14,6 +14,9 @@ export const EXTENSION_SNIPPETS = [
     snippetCompletion("stream_message = function(stream_msg)\n\t${}\nend,", {
         label: "stream_message", type: "function", info: "Called for each stream message, such as a gRPC message"
     }),
+    snippetCompletion("on_load = function()\n\t${}\nend,", {
+        label: "on_load", type: "function", info: "Optional routes.lua lifecycle hook called once when the rig starts or reloads"
+    }),
 ];
 
 export const CHECKPOINT_SNIPPETS = [

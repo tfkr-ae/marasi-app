@@ -13,13 +13,21 @@ import { createProjectList } from "./projectList.js";
 export const SOURCE_EXCLUSION_KEY = "ledger.source_exclusion";
 
 // A Marasi with the option refuses a source it doesn't know; an older one
-// ignores the parameter. Neither needs a project.
-async function readSupport(client) {
+// ignores the parameter. A Marasi before #209 knows armory and launchpad but
+// rejects rig with 400; a current one answers 204 for exclude_source=rig.
+// Neither probe needs an open project.
+async function readSupportedSources(client) {
   try {
     await client.get("/traffic/query", { exclude_source: "unknown" });
-    return false;
+    return [];
   } catch (err) {
-    if (err?.status === 400) return true;
+    if (err?.status !== 400) throw err;
+  }
+  try {
+    await client.get("/traffic/query", { exclude_source: "rig" });
+    return ["armory", "launchpad", "rig"];
+  } catch (err) {
+    if (err?.status === 400) return ["armory", "launchpad"];
     throw err;
   }
 }
@@ -35,12 +43,12 @@ export function createSourceExclusion(client, appConfig) {
     getDefault: () => appConfig.getDefaultSources(),
     setDefault: (sources) => appConfig.setDefaultSources(sources),
   });
-  // A promise of whether Marasi has the option, or null until asked.
+  // A promise of which sources Marasi supports, or null until asked.
   let support = null;
 
-  function supported() {
+  function supportedSources() {
     if (!support) {
-      const reading = readSupport(client);
+      const reading = readSupportedSources(client);
       support = reading;
       reading.catch(() => {
         if (support === reading) support = null;
@@ -49,17 +57,20 @@ export function createSourceExclusion(client, appConfig) {
     return support;
   }
 
-  // A source this app doesn't know would fail every read, so it is left out.
+  // A source this Marasi doesn't know would fail every read, so it is left out.
   async function effective() {
-    const [has, sources] = await Promise.all([supported(), list.effective()]);
-    return has ? normalizeSources(sources) : [];
+    const [allowed, sources] = await Promise.all([supportedSources(), list.effective()]);
+    return allowed.length ? normalizeSources(sources).filter((id) => allowed.includes(id)) : [];
   }
 
   return {
     /** The sources every read leaves out: [] when Marasi can't leave any out. */
     effective,
-    /** { sources, own, supported }: `own` as in projectList.js. */
-    read: async () => ({ sources: await effective(), own: await list.hasOwn(), supported: await supported() }),
+    /** { sources, own, supported, supportedSources }: `own` as in projectList.js. */
+    read: async () => {
+      const [allowed, sources, own] = await Promise.all([supportedSources(), effective(), list.hasOwn()]);
+      return { sources, own, supported: allowed.length > 0, supportedSources: allowed };
+    },
     /** Gives the project its own list. */
     set: list.set,
     /** Drops the project's own list, so it follows the app default. */
