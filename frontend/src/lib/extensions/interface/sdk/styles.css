@@ -692,6 +692,8 @@
 		background: transparent;
 		cursor: col-resize;
 		touch-action: none;
+		-webkit-user-select: none;
+		user-select: none;
 	}
 	.m-splitter-h::before {
 		content: "";
@@ -723,6 +725,8 @@
 		background: transparent;
 		cursor: row-resize;
 		touch-action: none;
+		-webkit-user-select: none;
+		user-select: none;
 	}
 	.m-splitter-v::before {
 		content: "";
@@ -743,6 +747,11 @@
 	}
 	.m-splitter-v:is([data-dragging="true"], :focus-visible)::after {
 		opacity: 1;
+	}
+	/* Suppress accidental text selection across panes while dragging a splitter. */
+	body:has(.m-splitter-h[data-dragging="true"], .m-splitter-v[data-dragging="true"]) {
+		-webkit-user-select: none;
+		user-select: none;
 	}
 
 	/* Horizontal swipeable panes, snapped one pane at a time (pair with m-tabs on mobile). */
