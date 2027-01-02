@@ -82,7 +82,7 @@ The sandbox lets no form submit. Handle the button's click, and Enter in the fie
 | `m-fill` | The `th` and `td` of the column that takes the room the others leave, and cuts what doesn't fit. |
 | `m-tabs` | `role="tablist"` with a label, around buttons with `role="tab"`, `aria-selected` and `aria-controls`: the id of what the tab shows, which has `role="tabpanel"`. |
 
-A long path or host widens a column until the table scrolls sideways. Give one column `m-fill`, and any other that can grow a `max-width`. A button in a cell is easy to hit when it fills it:
+A long path or host widens a column until the table scrolls sideways. Give one column `m-fill`, and any other that can grow a `max-width`. For large or live-streaming datasets (hundreds to 50,000+ rows), use `marasi.ui.create_virtual_table(container, config)` instead of rendering every `<tr>` into the DOM; it styles automatically with `m-table`, `m-empty`, `m-highlight-1..8`, and `--m-*` tokens. For row context menus or toolbar overflow actions, use `marasi.ui.show_menu(items, options)`, which renders a themed desktop menu or a mobile bottom action sheet automatically. A button in a cell is easy to hit when it fills it:
 
 ```html
 <table class="m-table">

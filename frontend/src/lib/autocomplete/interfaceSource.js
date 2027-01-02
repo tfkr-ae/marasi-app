@@ -75,6 +75,8 @@ export const SDK_METHODS = {
       on_focus: { type: "method", args: "((focus) => {\n  ${1}\n})", detail: "(cb) -> Unsubscribe", info: "Runs when an action or notification opens this interface with a focus value." },
       set_badge: { type: "method", args: '({ count: ${1:1}, tone: "${2:neutral}" })', detail: "(badge | null) -> Promise<void>", info: "Sets or clears this rig's rail tile badge." },
       prettify: { type: "method", args: '(${1:text}, { kind: "${2:http-response}" })', detail: "(text, opts?) -> Promise<{ text, changed }>", info: "Prettifies an HTTP message or code body off-thread." },
+      show_menu: { type: "method", args: '([{ id: "${1:open}", label: "${2:Open}" }], { anchor: ${3:el} })', detail: "(items, opts?) -> Promise<string | null>", info: "Opens a clamped desktop context menu or a mobile bottom action sheet." },
+      create_virtual_table: { type: "method", args: '(${1:container}, { columns: ${2:[]}, row_key: (row) => ${3:row.id} })', detail: "(el, config) -> VirtualTableHandle", info: "Mounts a DOM-pooled virtualized .m-table for thousands of rows." },
       create_editor: { type: "method", args: '(${1:container}, { value: ${2:""}, lang: "${3:http-response}" })', detail: "(el, config?) -> EditorHandle", info: 'Creates a CodeMirror 6 editor (requires "editor": true in manifest.json).' },
       create_diff: { type: "method", args: '(${1:container}, { left: ${2:a}, right: ${3:b}, lang: "${4:http-response}" })', detail: "(el, config) -> DiffHandle", info: 'Creates a side-by-side or unified diff viewer (requires "editor": true in manifest.json).' },
       theme: { type: "property", detail: "Theme", info: "Current { mode, text_scale, highlights, compact }." },

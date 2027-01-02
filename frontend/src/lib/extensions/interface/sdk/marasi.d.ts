@@ -233,6 +233,10 @@ declare namespace Marasi {
     set_badge(badge: BadgeOptions | null): Promise<void>;
     /** Prettifies an HTTP message or code body off-thread using Marasi App's formatters. */
     prettify(text: string, options?: PrettifyOptions): Promise<PrettifyResult>;
+    /** Opens a clamped, keyboard-navigable context menu on desktop, or a native bottom action sheet on phone (`compact`) screens. Resolves to the chosen item's `id`, or `null` if dismissed. */
+    show_menu(items: MenuItem[], options?: ShowMenuOptions): Promise<string | null>;
+    /** Mounts a virtualized `.m-table` with DOM row pooling, sticky headers, resizable/sortable columns, keyboard navigation, multi-select, and context menu hooks. */
+    create_virtual_table<Row = any>(container: HTMLElement, config: VirtualTableConfig<Row>): VirtualTableHandle<Row>;
     /** Creates a CodeMirror 6 editor with HTTP/code highlighting, theme sync, and in-editor find. Requires `"editor": true` in manifest.json. */
     create_editor(container: HTMLElement, config?: EditorConfig): EditorHandle;
     /** Creates a side-by-side or unified diff viewer. Requires `"editor": true` in manifest.json. */
@@ -297,6 +301,91 @@ declare namespace Marasi {
   interface PrettifyResult {
     text: string;
     changed: boolean;
+  }
+  /** Lucide icon name accepted by `show_menu` (built-in subset, or any name supported by `marasi.ui.icon`). */
+  type IconName = string;
+  type MenuItem =
+    | {
+        id: string;
+        label: string;
+        icon?: IconName;
+        shortcut?: string;
+        tone?: "default" | "danger";
+        checked?: boolean;
+        disabled?: boolean;
+        /** Subtle subline shown under the label in the mobile bottom action sheet. */
+        description?: string;
+      }
+    | { divider: true; label?: string };
+  interface ShowMenuOptions {
+    /** Anchor element (aligns menu below/above anchor on desktop). */
+    anchor?: HTMLElement;
+    /** Viewport x coordinate in px (e.g. from a `contextmenu` event). */
+    x?: number;
+    /** Viewport y coordinate in px (e.g. from a `contextmenu` event). */
+    y?: number;
+    /** Heading shown at the top of the mobile bottom sheet (and used as `aria-label`). */
+    title?: string;
+    /** Secondary text shown under `title` in the mobile bottom sheet. */
+    subtitle?: string;
+  }
+  interface VirtualColumn<Row = any> {
+    id: string;
+    label: string;
+    /** Initial width in px, or `"fill"` (expands to remaining space). */
+    width?: number | "fill";
+    min_width?: number;
+    max_width?: number;
+    align?: "left" | "right" | "center";
+    /** Drag-resizable column border; persists widths when `column_store` is provided. */
+    resizable?: boolean;
+    /** Clickable sortable header calling `on_sort`. */
+    sortable?: boolean;
+    /** Renders cell content into a recycled `<td>` element in place for zero-allocation scrolling. */
+    render: (cell: HTMLTableCellElement, row: Row, index: number) => void;
+  }
+  interface VirtualTableConfig<Row = any> {
+    columns: VirtualColumn<Row>[];
+    /** Stable unique key per row (used for selection, highlights, and in-place updates). */
+    row_key: (row: Row) => string;
+    /** Fixed row height in px (defaults to 26 on desktop / 32 on touch). */
+    row_height?: number;
+    /** Extra rows rendered above and below the viewport (default: 8). */
+    overscan?: number;
+    /** Selection mode (default: `"single"`). */
+    selection?: "none" | "single" | "multiple";
+    /** Optional row highlight colour number (`1..8`). */
+    row_highlight?: (row: Row) => number | null;
+    /** Optional extra CSS class string per row. */
+    row_class?: (row: Row) => string | null;
+    /** Optional persisted column widths store (`marasi.store(..., {}, { persist: true })`). */
+    column_store?: Store<Record<string, number>>;
+    /** Empty-state text rendered with `.m-empty` when rows is empty. */
+    empty_text?: string;
+    on_select?: (selected_keys: string[], focused_row: Row | null) => void;
+    /** Fired on double-click or `Enter`. */
+    on_activate?: (row: Row, index: number) => void;
+    on_sort?: (column_id: string, direction: "asc" | "desc") => void;
+    /** Fired on right-click (desktop) or long-press (mobile); pairs directly with `show_menu()`. */
+    on_row_context?: (row: Row, event: { x: number; y: number; anchor: HTMLElement }) => void;
+  }
+  interface VirtualTableHandle<Row = any> {
+    /** Replaces the dataset without rebuilding pooled row DOM nodes. */
+    set_rows(rows: Row[]): void;
+    /** Fast O(1) per-row append for live streams. */
+    append_rows(rows: Row[], options?: { stick_to_bottom?: boolean }): void;
+    /** Fast O(1) per-row prepend for newest-first streams; preserves scroll offset when scrolled down. */
+    prepend_rows(rows: Row[], options?: { preserve_scroll?: boolean }): void;
+    /** Re-renders a single visible row by key if currently in the viewport window. */
+    update_row(key: string, row: Row): void;
+    set_columns(columns: VirtualColumn<Row>[]): void;
+    set_selection(keys: string[], options?: { scroll?: boolean }): void;
+    get_selection(): string[];
+    scroll_to_key(key: string, align?: "nearest" | "center" | "start"): void;
+    scroll_to_index(index: number, align?: "nearest" | "center" | "start"): void;
+    /** Re-measure container height if resized outside `ResizeObserver`. */
+    refresh(): void;
+    destroy(): void;
   }
   type EditorLang = "http-request" | "http-response" | "json" | "html" | "js" | "css" | "xml" | "plain";
   interface EditorConfig {

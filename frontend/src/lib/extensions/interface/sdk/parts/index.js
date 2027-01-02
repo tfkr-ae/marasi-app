@@ -6,12 +6,14 @@ import { back } from "./back.js";
 import { editor } from "./editor.js";
 import { info } from "./info.js";
 import { look } from "./look.js";
+import { menu } from "./menu.js";
 import { own } from "./own.js";
 import { page } from "./page.js";
 import { project } from "./project.js";
 import { shortcuts } from "./shortcuts.js";
 import { stores } from "./stores.js";
 import { touch } from "./touch.js";
+import { virtualTable } from "./virtualTable.js";
 
 export const PARTS = [
   // The extension's own routes, events and log.
@@ -27,9 +29,11 @@ export const PARTS = [
   // The app's look.
   look,
 
-  // The app's page: toasts, navigation, files, confirmations, prettify, back and opt-in editor.
+  // The app's page: toasts, navigation, files, confirmations, prettify, back, menus, virtual tables and opt-in editor.
   page,
   back,
+  menu,
+  virtualTable,
   editor,
 
   // The researcher's shortcuts.
