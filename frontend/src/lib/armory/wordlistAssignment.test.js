@@ -26,52 +26,64 @@ test("formatWordlistSize formats byte counts cleanly without line-count estimate
   assert.equal(formatWordlistSize(Number.NaN), "0 B");
 });
 
-test("formatValidationError maps legacy harpoon single-wordlist refusal only for distinct per-position wordlists", () => {
-  assert.equal(
+test("formatValidationError returns kind 'hint' only for legacy multi-wordlist harpoon and 'error' for normal errors", () => {
+  assert.deepEqual(
     formatValidationError(new Error("harpoon requires exactly one wordlist"), {
       attackType: "harpoon",
       wireWordlists: ["ids.txt", "roles.txt"],
     }),
-    LEGACY_HARPOON_HINT,
+    { text: LEGACY_HARPOON_HINT, kind: "hint" },
   );
-  assert.equal(
+  assert.deepEqual(
     formatValidationError("invalid_armory_request: harpoon requires exactly one wordlist", {
       attackType: "harpoon",
       wireWordlists: ["ids.txt", "roles.txt"],
     }),
-    LEGACY_HARPOON_HINT,
+    { text: LEGACY_HARPOON_HINT, kind: "hint" },
   );
-  // Zero wordlists or incomplete per-position assignments keep the raw error.
-  assert.equal(
+  // Missing per-position wordlists report the missing count as a normal error.
+  assert.deepEqual(
+    formatValidationError("harpoon requires exactly one wordlist", {
+      attackType: "harpoon",
+      wireWordlists: ["ids.txt", ""],
+      missingCount: 1,
+    }),
+    { text: "1 payload position is missing a wordlist", kind: "error" },
+  );
+  // Zero wordlists or incomplete per-position assignments without missingCount keep the raw error.
+  assert.deepEqual(
     formatValidationError("harpoon requires exactly one wordlist", {
       attackType: "harpoon",
       wireWordlists: [],
     }),
-    "harpoon requires exactly one wordlist",
+    { text: "harpoon requires exactly one wordlist", kind: "error" },
   );
-  assert.equal(
+  assert.deepEqual(
     formatValidationError("harpoon requires exactly one wordlist", {
       attackType: "harpoon",
       wireWordlists: ["ids.txt", ""],
     }),
-    "harpoon requires exactly one wordlist",
+    { text: "harpoon requires exactly one wordlist", kind: "error" },
   );
-  // Other attack types and other errors pass through untouched.
-  assert.equal(
+  // Other attack types (e.g. broadside) and other errors always return kind: "error".
+  assert.deepEqual(
     formatValidationError("broadside requires exactly one wordlist", {
       attackType: "broadside",
       wireWordlists: ["ids.txt", "roles.txt"],
     }),
-    "broadside requires exactly one wordlist",
+    { text: "broadside requires exactly one wordlist", kind: "error" },
   );
-  assert.equal(
+  assert.deepEqual(
     formatValidationError("missing Host header", {
       attackType: "harpoon",
       wireWordlists: ["ids.txt", "roles.txt"],
     }),
-    "missing Host header",
+    { text: "missing Host header", kind: "error" },
   );
-  assert.equal(formatValidationError("", { attackType: "harpoon", wireWordlists: [] }), "");
+  assert.deepEqual(formatValidationError("", { attackType: "harpoon", wireWordlists: [] }), {
+    text: "",
+    kind: "error",
+  });
 });
 
 test("resolveWireWordlists handles broadside and single-wordlist harpoon", () => {
@@ -84,6 +96,7 @@ test("resolveWireWordlists handles broadside and single-wordlist harpoon", () =>
       perPosition: false,
       resolvedByPosition: [],
       missingCount: 0,
+      hasMissing: false,
       collapsed: false,
     },
   );
@@ -94,6 +107,7 @@ test("resolveWireWordlists handles broadside and single-wordlist harpoon", () =>
       perPosition: false,
       resolvedByPosition: [],
       missingCount: 1,
+      hasMissing: true,
       collapsed: false,
     },
   );
@@ -110,6 +124,7 @@ test("resolveWireWordlists handles broadside and single-wordlist harpoon", () =>
       perPosition: false,
       resolvedByPosition: [],
       missingCount: 0,
+      hasMissing: false,
       collapsed: false,
     },
   );
@@ -132,6 +147,7 @@ test("resolveWireWordlists handles per-position harpoon, fallback to shared, col
       perPosition: true,
       resolvedByPosition: ["ids.txt", "roles.txt"],
       missingCount: 0,
+      hasMissing: false,
       collapsed: false,
     },
   );
@@ -150,6 +166,7 @@ test("resolveWireWordlists handles per-position harpoon, fallback to shared, col
       perPosition: true,
       resolvedByPosition: ["ids.txt", "sqli.txt"],
       missingCount: 0,
+      hasMissing: false,
       collapsed: false,
     },
   );
@@ -168,6 +185,7 @@ test("resolveWireWordlists handles per-position harpoon, fallback to shared, col
       perPosition: true,
       resolvedByPosition: ["sqli.txt", "sqli.txt"],
       missingCount: 0,
+      hasMissing: false,
       collapsed: true,
     },
   );
@@ -186,6 +204,7 @@ test("resolveWireWordlists handles per-position harpoon, fallback to shared, col
       perPosition: true,
       resolvedByPosition: ["sqli.txt"],
       missingCount: 0,
+      hasMissing: false,
       collapsed: false,
     },
   );
@@ -204,6 +223,7 @@ test("resolveWireWordlists handles per-position harpoon, fallback to shared, col
       perPosition: true,
       resolvedByPosition: ["ids.txt", ""],
       missingCount: 1,
+      hasMissing: true,
       collapsed: false,
     },
   );
@@ -222,6 +242,7 @@ test("resolveWireWordlists handles per-position harpoon, fallback to shared, col
       perPosition: true,
       resolvedByPosition: [],
       missingCount: 0,
+      hasMissing: false,
       collapsed: false,
     },
   );
@@ -243,6 +264,7 @@ test("resolveWireWordlists handles tandem and maelstrom without falling back to 
         perPosition: true,
         resolvedByPosition: ["users.txt", "passwords.txt"],
         missingCount: 0,
+        hasMissing: false,
         collapsed: false,
       },
     );
@@ -259,6 +281,7 @@ test("resolveWireWordlists handles tandem and maelstrom without falling back to 
         perPosition: true,
         resolvedByPosition: ["users.txt", ""],
         missingCount: 1,
+        hasMissing: true,
         collapsed: false,
       },
     );
@@ -358,6 +381,23 @@ test("switchAttackType preserves compatible assignments across all attack types"
     perPositionWordlists: { 0: "ids.txt", 1: "roles.txt" },
     harpoonPerPosition: false,
   });
+
+  // broadside / harpoon (One for all) with sharedWordlist and empty perPositionWordlists -> tandem/maelstrom seeds current positions.
+  for (const target of ["tandem", "maelstrom"]) {
+    assert.deepEqual(
+      switchAttackType(
+        { sharedWordlist: "sqli.txt", perPositionWordlists: {}, harpoonPerPosition: false },
+        positions,
+        target,
+      ),
+      {
+        attackType: target,
+        sharedWordlist: "sqli.txt",
+        perPositionWordlists: { 0: "sqli.txt", 1: "sqli.txt" },
+        harpoonPerPosition: false,
+      },
+    );
+  }
 });
 
 test("normalizeRunSettings fills defaults and accepts legacy selectedWordlists shape", () => {

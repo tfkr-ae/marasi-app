@@ -5,6 +5,7 @@ import {
   ACTION,
   MARKER,
   findClosingMarker,
+  isEscape,
   readEscapes,
   templatePieces,
 } from "../httpHighlight/armoryMarkers.js";
@@ -56,13 +57,8 @@ function decodeGoString(literal) {
   }
 }
 
-/**
- * Parses all active payload positions (`@@...@@` markers with optional `.fn()`
- * chains and explicit `{{.Payload N "fallback"}}` actions), numbered 0-based.
- * Unclosed markers/actions and escaped `\@` sequences are ignored.
- */
-export function parsePositions(text) {
-  if (!text) return [];
+function parsePositionOccurrences(text) {
+  if (!text) return { positions: [], occurrences: [] };
   const pieces = templatePieces(text);
   const markers = [];
   const explicit = [];
@@ -108,13 +104,26 @@ export function parsePositions(text) {
 
   // Marasi numbers `@@...@@` sequentially from 0 in template order.
   const numberedMarkers = markers.map((m, index) => ({ ...m, index }));
-  if (explicit.length === 0) return numberedMarkers;
+  if (explicit.length === 0) {
+    return { positions: numberedMarkers, occurrences: numberedMarkers };
+  }
   const byIdx = new Map();
   for (const m of numberedMarkers) byIdx.set(m.index, m);
   for (const e of explicit) {
     if (!byIdx.has(e.index)) byIdx.set(e.index, e);
   }
-  return [...byIdx.values()].sort((a, b) => a.index - b.index);
+  const positions = [...byIdx.values()].sort((a, b) => a.index - b.index);
+  const occurrences = [...numberedMarkers, ...explicit].sort((a, b) => a.from - b.from);
+  return { positions, occurrences };
+}
+
+/**
+ * Parses all active payload positions (`@@...@@` markers with optional `.fn()`
+ * chains and explicit `{{.Payload N "fallback"}}` actions), numbered 0-based.
+ * Unclosed markers/actions and escaped `\@` sequences are ignored.
+ */
+export function parsePositions(text) {
+  return parsePositionOccurrences(text).positions;
 }
 
 function splitHttpTemplate(text) {
@@ -250,8 +259,8 @@ function pathSegmentStart(pathPart) {
  */
 export function analyzeTemplate(text, framing = "") {
   const source = text || "";
-  const positions = parsePositions(source);
-  const { plain, toRawStart, toRawEnd, emptyAt } = stripMarkersWithMap(source, positions);
+  const { positions, occurrences } = parsePositionOccurrences(source);
+  const { plain, toRawStart, toRawEnd, emptyAt } = stripMarkersWithMap(source, occurrences);
   const { lines, bodyStart } = splitHttpTemplate(plain);
 
   const buckets = new Map();
@@ -268,7 +277,7 @@ export function analyzeTemplate(text, framing = "") {
       : isEmpty
         ? rawFrom
         : toRawEnd(item.plainTo);
-    const existing = emptyHit ?? findOverlappingPosition(positions, rawFrom, rawTo);
+    const existing = emptyHit ?? findOverlappingPosition(occurrences, rawFrom, rawTo);
     bucket.items.push({
       id: `${category}:${bucket.items.length}:${item.name}`,
       category,
@@ -402,7 +411,7 @@ export function analyzeTemplate(text, framing = "") {
       }
       continue;
     }
-    if (!headerName.startsWith(":") && !STRUCTURAL_HEADERS.has(lower) && headerVal.length > 0) {
+    if (!headerName.startsWith(":") && !STRUCTURAL_HEADERS.has(lower)) {
       add("header-values", "Header values", "Headers", false, {
         name: headerName,
         value: headerVal,
@@ -447,7 +456,9 @@ export function analyzeTemplate(text, framing = "") {
   const params = categories.flatMap((c) => c.items);
 
   const enrichedPositions = positions.map((pos) => {
-    const matched = params.find((p) => p.marker && p.marker.index === pos.index);
+    const matched =
+      params.find((p) => p.marker && p.marker.from === pos.from && p.marker.to === pos.to) ??
+      params.find((p) => p.marker && p.marker.index === pos.index);
     let location = "";
     if (matched) {
       const prefix = shortLocationPrefix(matched.category);
@@ -528,9 +539,27 @@ function detectJsonBody(body, base, add, emptyAt) {
     }
     return null;
   };
+  const findEmptyHit = (from, to) => {
+    for (let p = from; p <= to; p++) {
+      if (emptyAt.has(base + p)) return p;
+    }
+    return -1;
+  };
   const readValue = (pathLabel) => {
+    const wsStart = i;
     skipWs();
-    if (i >= len) return;
+    if (i >= len) {
+      const hit = findEmptyHit(wsStart, i);
+      if (hit >= 0) {
+        add("json-values", "JSON values", "Body (JSON)", true, {
+          name: pathLabel || "value",
+          value: "",
+          plainFrom: base + hit,
+          plainTo: base + hit,
+        });
+      }
+      return;
+    }
     const ch = body[i];
     if (ch === "{") {
       i++;
@@ -568,8 +597,18 @@ function detectJsonBody(body, base, add, emptyAt) {
       }
     } else if (ch === "[") {
       i++;
+      const arrWsStart = i;
       skipWs();
       if (body[i] === "]") {
+        const hit = findEmptyHit(arrWsStart, i);
+        if (hit >= 0) {
+          add("json-values", "JSON values", "Body (JSON)", true, {
+            name: `${pathLabel || ""}[0]`,
+            value: "",
+            plainFrom: base + hit,
+            plainTo: base + hit,
+          });
+        }
         i++;
         return;
       }
@@ -597,14 +636,17 @@ function detectJsonBody(body, base, add, emptyAt) {
         plainFrom: base + str.innerFrom,
         plainTo: base + str.innerTo,
       });
-    } else if ((ch === "," || ch === "}" || ch === "]") && emptyAt.has(base + i)) {
-      // Bare empty marker (e.g. `"slot": @@@@`) stripped to zero width.
-      add("json-values", "JSON values", "Body (JSON)", true, {
-        name: pathLabel || "value",
-        value: "",
-        plainFrom: base + i,
-        plainTo: base + i,
-      });
+    } else if (ch === "," || ch === "}" || ch === "]") {
+      // Bare empty marker (e.g. `"slot": @@@@` or `"slot": @@@@\n}`) stripped to zero width.
+      const hit = findEmptyHit(wsStart, i);
+      if (hit >= 0) {
+        add("json-values", "JSON values", "Body (JSON)", true, {
+          name: pathLabel || "value",
+          value: "",
+          plainFrom: base + hit,
+          plainTo: base + hit,
+        });
+      }
     } else {
       const start = i;
       while (i < len && !/[\s,}\]]/.test(body[i])) i++;
@@ -832,8 +874,75 @@ export function buildSplitGroups(categories) {
   return groups;
 }
 
-function wrapChangesFor(from, to) {
+/** Truncates a parameter or fallback value for compact display, labelling empty strings as `(empty)`. */
+export function shortValue(v, max = 24) {
+  if (v === "") return "(empty)";
+  const str = String(v ?? "");
+  return str.length > max ? `${str.slice(0, max)}…` : str;
+}
+
+/** Returns the raw-offset highlight span for hovering or focusing a detected parameter. */
+export function hoverRangeFor(param) {
+  return {
+    from: param.marked ? param.from : param.rawFrom,
+    to: param.marked ? param.to : param.rawTo,
+    kind: param.marked ? "focus" : "add",
+  };
+}
+
+/**
+ * Escapes raw fallback text only where needed so wrapping it in `@@...@@`
+ * produces a valid, self-closing marker:
+ * - preserves existing `\\` and `\@` escapes without double-escaping;
+ * - escapes a lone trailing `\` as `\\` so it does not escape the closing `@@`;
+ * - escapes any unescaped `@@` run or trailing `@` as `\@` so it does not close early.
+ */
+function escapeForMarker(raw) {
+  if (!raw) return raw;
+  let out = "";
+  let changed = false;
+  let i = 0;
+  while (i < raw.length) {
+    if (isEscape(raw, i)) {
+      out += raw[i] + raw[i + 1];
+      i += 2;
+      continue;
+    }
+    const ch = raw[i];
+    if (ch === "\\" && i === raw.length - 1) {
+      out += "\\\\";
+      changed = true;
+      i++;
+      continue;
+    }
+    if (ch === "@") {
+      let end = i + 1;
+      while (end < raw.length && raw[end] === "@") end++;
+      const runLen = end - i;
+      if (runLen >= 2 || end === raw.length) {
+        out += "\\@".repeat(runLen);
+        changed = true;
+      } else {
+        out += "@";
+      }
+      i = end;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return changed ? out : raw;
+}
+
+function wrapChangesFor(text, from, to) {
   if (from === to) return [{ from, to, insert: "@@@@" }];
+  if (typeof text === "string") {
+    const raw = text.slice(from, to);
+    const escaped = escapeForMarker(raw);
+    if (escaped !== raw) {
+      return [{ from, to, insert: `@@${escaped}@@` }];
+    }
+  }
   return [
     { from, to: from, insert: "@@" },
     { from: to, to, insert: "@@" },
@@ -854,7 +963,7 @@ function unwrapChangesFor(marker) {
  * Computes CodeMirror change specs (in raw template offsets) to additively
  * wrap all unmarked `params` in plain `@@...@@`, skipping overlapping spans.
  */
-export function buildAddChanges(_text, params) {
+export function buildAddChanges(text, params) {
   const unmarked = (params || [])
     .filter((p) => !p.marked)
     .sort((a, b) => a.rawFrom - b.rawFrom || a.rawTo - b.rawTo);
@@ -863,7 +972,7 @@ export function buildAddChanges(_text, params) {
   for (const p of unmarked) {
     if (p.rawFrom < lastEnd) continue;
     if (p.rawFrom === lastEnd && p.rawFrom === p.rawTo) continue;
-    changes.push(...wrapChangesFor(p.rawFrom, p.rawTo));
+    changes.push(...wrapChangesFor(text, p.rawFrom, p.rawTo));
     lastEnd = p.rawTo;
   }
   return changes;
@@ -873,13 +982,13 @@ export function buildAddChanges(_text, params) {
  * Computes CodeMirror change specs (in raw template offsets) to toggle a
  * single parameter on or off. Explicit `{{.Payload ...}}` actions are left intact.
  */
-export function buildToggleChanges(_text, param) {
+export function buildToggleChanges(text, param) {
   if (!param) return [];
   if (param.marked) {
     if (param.marker?.kind === "marker") return unwrapChangesFor(param.marker);
     return [];
   }
-  return wrapChangesFor(param.rawFrom, param.rawTo);
+  return wrapChangesFor(text, param.rawFrom, param.rawTo);
 }
 
 /**

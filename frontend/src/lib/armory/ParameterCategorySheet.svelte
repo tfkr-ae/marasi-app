@@ -1,13 +1,16 @@
 <script>
 	// Full-width square bottom sheet for toggling individual parameters in a
-	// Mark split-button category on phone widths (`<= 40rem`). Registered with
-	// `pageSheet` for Android Back / overlay-isolation dismissal, supports
-	// Escape dismissal and swipe-down closing (`swipeToClose.js`).
-	import { createEventDispatcher } from "svelte";
+	// Mark split-button category on phone widths (`<= 40rem`, mobile only).
+	// Positioned above the bottom bar and soft keyboard, registered with
+	// `pageSheet` for Android Back / overlay-isolation dismissal, and supports
+	// Escape dismissal, focus restoration, and swipe-down closing (`swipeToClose.js`).
+	import { createEventDispatcher, onDestroy, onMount } from "svelte";
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { Check, X } from "lucide-svelte";
+	import SegmentedControl from "../components/SegmentedControl.svelte";
 	import { primaryVariant } from "../launchpad/format.js";
 	import { pageSheet } from "../overlayIsolation.js";
+	import { shortValue } from "./templateParameters.js";
 
 	export let group;
 	export let onAdd = () => {};
@@ -16,6 +19,8 @@
 	const dispatch = createEventDispatcher();
 	let subMode = "primary";
 	let lastGroupId = null;
+	let sheetEl;
+	let previousFocus = null;
 
 	$: if (group?.id !== lastGroupId) {
 		lastGroupId = group?.id ?? null;
@@ -25,10 +30,21 @@
 	$: shownCategory = group?.secondary && subMode === "secondary" ? group.secondary : group?.primary ?? null;
 	$: unmarkedCount = shownCategory ? shownCategory.items.filter((p) => !p.marked).length : 0;
 
-	function shortVal(v) {
-		if (v === "") return "(empty)";
-		return v.length > 24 ? `${v.slice(0, 24)}…` : v;
-	}
+	onMount(() => {
+		previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		sheetEl?.focus?.({ preventScroll: true });
+	});
+
+	onDestroy(() => {
+		if (
+			previousFocus?.isConnected &&
+			(!document.activeElement ||
+				document.activeElement === document.body ||
+				sheetEl?.contains(document.activeElement))
+		) {
+			previousFocus.focus({ preventScroll: true });
+		}
+	});
 
 	function close() {
 		dispatch("close");
@@ -45,7 +61,7 @@
 <svelte:window on:keydown|capture={handleWindowKeydown} />
 
 {#if group && shownCategory}
-	<div class="fixed inset-0 z-[850] flex items-end">
+	<div class="armory-sheet-layer fixed inset-x-0 z-[60] flex items-end">
 		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
 		<div
 			class="absolute inset-0 bg-black/45"
@@ -55,43 +71,30 @@
 		></div>
 		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
 		<div
+			bind:this={sheetEl}
 			role="dialog"
 			aria-modal="true"
 			aria-label="{group.label} parameters"
+			tabindex="-1"
 			data-testid="mark-group-sheet"
 			use:pageSheet={close}
-			class="armory-sheet relative flex max-h-[72vh] w-full flex-col border-t border-surface-500/40 bg-surface-50 shadow-2xl dark:bg-surface-800"
-			style="padding-bottom: var(--safe-bottom, 0px);"
+			class="armory-sheet relative flex w-full flex-col overscroll-contain border-t border-surface-500/40 bg-surface-50 shadow-2xl focus:outline-none dark:bg-surface-800"
 			on:click|stopPropagation
 		>
 			<div class="flex flex-none items-center justify-between gap-2 border-b border-surface-500/25 px-3 py-2">
-				<span class="truncate text-xs font-bold">{group.label}</span>
+				<span class="min-w-0 truncate text-xs font-bold">{group.label}</span>
 				<div class="flex flex-none items-center gap-2">
 					{#if group.secondary}
-						<div class="inline-flex border border-surface-500/35 text-2xs" role="group" aria-label="{group.label} mode">
-							<button
-								type="button"
-								data-testid="mark-group-sheet-submode-primary"
-								aria-pressed={subMode !== "secondary"}
-								class="px-2 py-0.5 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 {subMode !== 'secondary'
-									? 'bg-primary-500 text-white'
-									: 'text-dim-70 hover:bg-surface-200 dark:hover:bg-surface-700'}"
-								on:click={() => (subMode = "primary")}
-							>
-								{group.primaryTab}
-							</button>
-							<button
-								type="button"
-								data-testid="mark-group-sheet-submode-secondary"
-								aria-pressed={subMode === "secondary"}
-								class="border-l border-surface-500/35 px-2 py-0.5 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 {subMode === 'secondary'
-									? 'bg-primary-500 text-white'
-									: 'text-dim-70 hover:bg-surface-200 dark:hover:bg-surface-700'}"
-								on:click={() => (subMode = "secondary")}
-							>
-								{group.secondaryTab}
-							</button>
-						</div>
+						<SegmentedControl
+							label="{group.label} mode"
+							size="bar"
+							options={[
+								{ value: "primary", label: group.primaryTab },
+								{ value: "secondary", label: group.secondaryTab },
+							]}
+							value={subMode}
+							onPick={(next) => (subMode = next)}
+						/>
 					{/if}
 					<button
 						type="button"
@@ -99,12 +102,12 @@
 						aria-label="Close {group.label} parameters"
 						on:click={close}
 					>
-						<X size={14} />
+						<X size={14} aria-hidden="true" />
 					</button>
 				</div>
 			</div>
 
-			<div class="min-h-0 flex-1 divide-y divide-surface-500/15 overflow-y-auto p-1">
+			<div class="min-h-0 flex-1 divide-y divide-surface-500/15 overflow-y-auto overscroll-contain p-1">
 				{#each shownCategory.items as param (param.id)}
 					<button
 						type="button"
@@ -113,11 +116,12 @@
 						on:click={() => onToggle(param)}
 					>
 						<span
+							aria-hidden="true"
 							class="flex h-4 w-4 flex-none items-center justify-center border {param.marked
 								? 'border-amber-500 bg-amber-500 text-white'
 								: 'border-surface-500/45'}"
 						>
-							{#if param.marked}<Check size={11} />{/if}
+							{#if param.marked}<Check size={11} aria-hidden="true" />{/if}
 						</span>
 						<span class="min-w-0 flex-1 truncate font-mono font-medium">{param.name}</span>
 						{#if param.positionIndex !== null}
@@ -125,7 +129,7 @@
 								#{param.positionIndex}
 							</span>
 						{/if}
-						<span class="max-w-[8rem] truncate font-mono text-2xs text-dim-55">{shortVal(param.value)}</span>
+						<span class="min-w-0 max-w-[8rem] truncate font-mono text-2xs text-dim-55">{shortValue(param.value)}</span>
 					</button>
 				{/each}
 			</div>
@@ -138,7 +142,7 @@
 					disabled={unmarkedCount === 0}
 					on:click={() => onAdd(shownCategory.items)}
 				>
-					Mark all ({shownCategory.items.length})
+					Mark all (<span class="tabular-nums">{shownCategory.items.length}</span>)
 				</button>
 				<button
 					type="button"
@@ -152,3 +156,19 @@
 		</div>
 	</div>
 {/if}
+
+<style>
+	.armory-sheet-layer {
+		top: var(--keyboard-scroll, 0px);
+		bottom: max(var(--bottom-bar-height, 0px), var(--keyboard-height, 0px));
+	}
+	.armory-sheet {
+		max-height: min(72vh, 100%);
+		padding-left: var(--safe-left, 0px);
+		padding-right: var(--safe-right, 0px);
+		padding-bottom: max(0px, var(--safe-bottom, 0px) - var(--keyboard-height, 0px) - var(--keyboard-scroll, 0px));
+	}
+	:global(html.mobile.has-bottom-bar:not(.has-mobile-fullscreen)) .armory-sheet {
+		padding-bottom: 0;
+	}
+</style>

@@ -138,12 +138,12 @@
 		<div class="flex min-w-0 items-center gap-1.5">
 			<span class="font-bold">Request</span>
 			{#if resolvedAnalysis.bodyFormat}
-				<span class="border border-surface-500/25 bg-surface-100 px-1.5 py-0.5 text-3xs font-semibold uppercase tracking-wide dark:bg-surface-800">
+				<span class="flex-none whitespace-nowrap border border-surface-500/25 bg-surface-100 px-1.5 py-0.5 text-3xs font-semibold uppercase tracking-wide dark:bg-surface-800">
 					{resolvedAnalysis.bodyFormat}
 				</span>
 			{/if}
 			{#if resolvedAnalysis.positions.length > 0}
-				<span class="bg-amber-500/20 px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+				<span class="flex-none whitespace-nowrap bg-amber-500/20 px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums text-amber-700 dark:text-amber-300">
 					{resolvedAnalysis.positions.length} pos
 				</span>
 			{/if}

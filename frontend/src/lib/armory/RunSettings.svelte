@@ -6,8 +6,10 @@
 	import { onDestroy } from "svelte";
 	import { modeCurrent, SlideToggle } from "@skeletonlabs/skeleton";
 	import { ChevronDown, Rocket } from "lucide-svelte";
+	import SegmentedControl from "../components/SegmentedControl.svelte";
 	import { neutralVariant, primaryVariant } from "../launchpad/format.js";
 	import WordlistPicker from "./WordlistPicker.svelte";
+	import { shortValue } from "./templateParameters.js";
 	import { resolveWireWordlists } from "./wordlistAssignment.js";
 
 	export let attackType = "harpoon";
@@ -18,9 +20,11 @@
 	export let harpoonPerPosition = false;
 	export let positions = [];
 	export let wordlists = [];
+	export let wireResolution = null;
 	export let launching = false;
 	export let validating = false;
 	export let validationError = "";
+	export let validationErrorKind = "error";
 
 	export let onAttackTypeChange = null;
 	export let onHarpoonModeChange = null;
@@ -31,9 +35,9 @@
 	export let onRevealPosition = () => {};
 	export let onPickParameters = () => {};
 	/**
-	 * Optional phone bottom-sheet callback for Ticket 05. When set, clicking any
-	 * wordlist picker trigger delegates opening to this callback instead of
-	 * rendering the desktop popover inline.
+	 * Optional phone bottom-sheet callback. When set, clicking any wordlist
+	 * picker trigger delegates opening to this callback instead of rendering
+	 * the desktop popover inline.
 	 */
 	export let onOpenPicker = null;
 	export let onLaunch = () => {};
@@ -52,16 +56,18 @@
 
 	$: primary = primaryVariant($modeCurrent);
 	$: neutral = neutralVariant($modeCurrent);
-	$: wire = resolveWireWordlists({
-		attackType,
-		positions,
-		sharedWordlist,
-		perPositionWordlists,
-		harpoonPerPosition,
-	});
+	$: wire =
+		wireResolution ??
+		resolveWireWordlists({
+			attackType,
+			positions,
+			sharedWordlist,
+			perPositionWordlists,
+			harpoonPerPosition,
+		});
 	$: perPositionActive = wire.perPosition;
 	$: assignedCount = perPositionActive ? wire.resolvedByPosition.filter(Boolean).length : wire.wireWordlists.length;
-	$: blocked = launching || validating || !!validationError || (perPositionActive && positions.length > 0 && wire.missingCount > 0);
+	$: blocked = launching || validating || !!validationError || wire.hasMissing;
 
 	// Close an open position picker if that position disappears, mode changes,
 	// or phone-sheet mode takes over.
@@ -71,11 +77,6 @@
 	}
 	$: if (openPicker === "shared" && perPositionActive) openPicker = null;
 	$: if ((openPicker === "fill-all" || typeof openPicker === "number") && !perPositionActive) openPicker = null;
-
-	function shortVal(v) {
-		if (v === "") return "(empty)";
-		return v.length > 26 ? `${v.slice(0, 26)}…` : v;
-	}
 
 	function assignedFor(posIndex) {
 		if (attackType === "harpoon") {
@@ -201,7 +202,7 @@
 
 <!-- Fills its parent (a flex column): the fields scroll, the footer stays put. -->
 <div class="flex min-h-0 flex-1 flex-col" data-testid="armory-run-settings">
-	<div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+	<div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3">
 		<div class="space-y-1.5">
 			<div class="grid grid-cols-2 gap-3">
 				<label class="label min-w-0 space-y-1 text-xs">
@@ -242,34 +243,17 @@
 			<div class="flex items-center justify-between gap-2">
 				<p class="text-xs font-bold">Wordlists</p>
 				{#if attackType === "harpoon"}
-					<div
-						role="group"
-						aria-label="Harpoon wordlist mode"
-						data-testid="harpoon-mode-switch"
-						class="inline-flex border border-surface-500/35 text-2xs"
-					>
-						<button
-							type="button"
-							data-testid="harpoon-mode-shared"
-							aria-pressed={!harpoonPerPosition}
-							class="px-2 py-0.5 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 {!harpoonPerPosition
-								? 'bg-primary-500 text-white'
-								: 'text-dim-70 hover:text-surface-900 dark:hover:text-surface-50'}"
-							on:click={() => handleHarpoonMode(false)}
-						>
-							One for all
-						</button>
-						<button
-							type="button"
-							data-testid="harpoon-mode-per-position"
-							aria-pressed={harpoonPerPosition}
-							class="border-l border-surface-500/35 px-2 py-0.5 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 {harpoonPerPosition
-								? 'bg-primary-500 text-white'
-								: 'text-dim-70 hover:text-surface-900 dark:hover:text-surface-50'}"
-							on:click={() => handleHarpoonMode(true)}
-						>
-							Per position
-						</button>
+					<div data-testid="harpoon-mode-switch" class="flex-none">
+						<SegmentedControl
+							label="Harpoon wordlist mode"
+							size="bar"
+							options={[
+								{ value: false, label: "One for all" },
+								{ value: true, label: "Per position" },
+							]}
+							value={harpoonPerPosition}
+							onPick={handleHarpoonMode}
+						/>
 					</div>
 				{/if}
 			</div>
@@ -285,13 +269,13 @@
 						aria-label="Select shared wordlist"
 						aria-haspopup="dialog"
 						aria-expanded={openPicker === "shared"}
-						class="input flex h-8 w-full items-center justify-between gap-2 px-2.5 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500"
+						class="input flex h-8 w-full items-center justify-between gap-2 px-2.5 text-left text-xs hover:bg-surface-200/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 dark:hover:bg-surface-700/70"
 						on:click={() => togglePicker("shared")}
 					>
-						<span class="truncate font-mono {sharedWordlist ? '' : 'text-dim-55'}">
+						<span class="min-w-0 truncate font-mono {sharedWordlist ? '' : 'text-dim-55'}">
 							{sharedWordlist || "Select wordlist…"}
 						</span>
-						<ChevronDown size={13} class="flex-none text-dim-60" />
+						<ChevronDown size={13} class="flex-none text-dim-60" aria-hidden="true" />
 					</button>
 				</div>
 			{:else if positions.length === 0}
@@ -325,7 +309,7 @@
 							class="font-medium text-primary-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:text-primary-400"
 							on:click={() => togglePicker("fill-all")}
 						>
-							Set all ▾
+							Set all <span aria-hidden="true">▾</span>
 						</button>
 					</div>
 				</div>
@@ -354,10 +338,10 @@
 									<span class="flex-none bg-amber-500/20 px-1 font-mono text-3xs font-bold tabular-nums text-amber-700 dark:text-amber-300">
 										#{pos.index}
 									</span>
-									<span class="truncate font-medium">{pos.location}</span>
+									<span class="min-w-0 truncate font-medium">{pos.location}</span>
 								</div>
 								<div class="mt-0.5 truncate font-mono text-2xs text-dim-55">
-									"{shortVal(pos.fallback)}"
+									“{shortValue(pos.fallback, 26)}”
 								</div>
 							</button>
 
@@ -373,8 +357,8 @@
 									: 'border-error-500/60 text-error-600 hover:bg-error-500/10 dark:text-error-400'}"
 								on:click={() => togglePicker(pos.index)}
 							>
-								<span class="truncate">{assigned || "Pick…"}</span>
-								<ChevronDown size={11} class="flex-none text-dim-60" />
+								<span class="min-w-0 truncate">{assigned || "Pick…"}</span>
+								<ChevronDown size={11} class="flex-none text-dim-60" aria-hidden="true" />
 							</button>
 						</div>
 					{/each}
@@ -396,12 +380,12 @@
 			<div class="flex items-center justify-between gap-2">
 				<span class="text-dim-65">Wordlists sent</span>
 				<span
-					class="font-mono font-semibold tabular-nums {perPositionActive && positions.length > 0 && wire.missingCount > 0
+					class="font-mono font-semibold tabular-nums {perPositionActive && wire.hasMissing
 						? 'text-error-600 dark:text-error-400'
 						: ''}"
 					data-testid="armory-summary-wordlists"
 				>
-					{#if perPositionActive && positions.length > 0 && wire.missingCount > 0}
+					{#if perPositionActive && wire.hasMissing}
 						{assignedCount}/{positions.length}
 					{:else}
 						{wire.wireWordlists.length}{wire.collapsed ? " (shared)" : ""}
@@ -411,24 +395,24 @@
 		</div>
 	</div>
 
-	<div class="flex-none space-y-2 border-t border-surface-500/30 bg-surface-50 p-3 dark:bg-surface-900">
+	<div class="flex-none border-t border-surface-500/30 bg-surface-50 p-3 dark:bg-surface-900">
 		<p
 			data-testid="armory-validation-error"
-			class="min-h-4 text-xs {validationError.includes('requires exactly one wordlist') ||
-			validationError.includes('updated Marasi service')
+			class="text-xs {validationError ? 'mb-2 min-h-4' : 'sr-only'} {validationErrorKind === 'hint'
 				? 'text-primary-600 dark:text-primary-400'
 				: 'text-error-500'}"
-			class:hidden={!validationError}
 			aria-live="polite"
 		>
 			{validationError}
 		</p>
-		<button type="button" class="btn btn-sm w-full {primary}" disabled={blocked} on:click={onLaunch}>
-			<Rocket size={14} class="mr-1.5" /> Launch
-		</button>
-		<button type="button" class="btn btn-sm w-full {neutral}" disabled={blocked} on:click={onDraft}>
-			Save as draft
-		</button>
+		<div class="space-y-2">
+			<button type="button" class="btn btn-sm w-full {primary}" disabled={blocked} on:click={onLaunch}>
+				<Rocket size={14} class="mr-1.5" aria-hidden="true" /> Launch
+			</button>
+			<button type="button" class="btn btn-sm w-full {neutral}" disabled={blocked} on:click={onDraft}>
+				Save as draft
+			</button>
+		</div>
 	</div>
 </div>
 
@@ -445,6 +429,6 @@
 			applyPick(openPicker, e.detail);
 			closePicker(true);
 		}}
-		on:close={() => closePicker(true)}
+		on:close={(e) => closePicker(e.detail?.returnFocus ?? true)}
 	/>
 {/if}

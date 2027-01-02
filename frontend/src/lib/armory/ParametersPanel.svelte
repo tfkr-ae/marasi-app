@@ -8,7 +8,7 @@
 	import { modeCurrent } from "@skeletonlabs/skeleton";
 	import { Check, ChevronDown, ChevronRight, Eraser, Play, Search, X } from "lucide-svelte";
 	import { primaryVariant } from "../launchpad/format.js";
-	import { filterParameterCategories } from "./templateParameters.js";
+	import { filterParameterCategories, hoverRangeFor, shortValue } from "./templateParameters.js";
 
 	export let templateId = null;
 	export let analysis = { categories: [], params: [], positions: [], bodyFormat: null };
@@ -31,11 +31,6 @@
 	$: fq = paramFilter.trim();
 	$: filteredCategories = filterParameterCategories(categories, paramFilter);
 
-	function shortVal(v) {
-		if (v === "") return "(empty)";
-		return v.length > 28 ? `${v.slice(0, 28)}…` : v;
-	}
-
 	function toggleGroupCollapse(catId) {
 		const next = new Set(collapsedGroups);
 		if (next.has(catId)) next.delete(catId);
@@ -49,17 +44,11 @@
 			onHover([]);
 			return;
 		}
-		onHover(unmarked.map((p) => ({ from: p.rawFrom, to: p.rawTo, kind: "add" })));
+		onHover(unmarked.map(hoverRangeFor));
 	}
 
 	function hoverParam(param) {
-		onHover([
-			{
-				from: param.marked ? param.from : param.rawFrom,
-				to: param.marked ? param.to : param.rawTo,
-				kind: param.marked ? "focus" : "add",
-			},
-		]);
+		onHover([hoverRangeFor(param)]);
 	}
 
 	function onFilterKeydown(event) {
@@ -79,7 +68,7 @@
 <div class="flex min-h-0 flex-1 flex-col" data-testid="armory-parameters-panel">
 	<div class="flex-none space-y-2 border-b border-surface-500/25 p-2.5">
 		<div class="field-box flex h-7 items-center gap-1.5 px-2 dark:border dark:border-surface-500/35 dark:bg-surface-900 dark:focus-within:ring-1 dark:focus-within:ring-primary-500/60">
-			<Search size={12} class="flex-none text-dim-55" />
+			<Search size={12} class="flex-none text-dim-55" aria-hidden="true" />
 			<input
 				bind:value={paramFilter}
 				type="text"
@@ -102,7 +91,7 @@
 					class="flex-none text-dim-55 hover:text-surface-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:hover:text-surface-50"
 					on:click={() => (paramFilter = "")}
 				>
-					<X size={12} />
+					<X size={12} aria-hidden="true" />
 				</button>
 			{/if}
 		</div>
@@ -137,18 +126,18 @@
 						onClear();
 					}}
 				>
-					<Eraser size={11} />
+					<Eraser size={11} aria-hidden="true" />
 					<span>Clear all</span>
 				</button>
 			{/if}
 		</div>
 	</div>
 
-	<div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+	<div class="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-2">
 		{#if categories.length === 0}
 			<p class="py-6 text-center text-xs text-dim-60">No parameters detected in this request.</p>
 		{:else if filteredCategories.length === 0}
-			<p class="py-6 text-center text-xs text-dim-60">No parameters match "{fq}".</p>
+			<p class="py-6 text-center text-xs text-dim-60">No parameters match “{fq}”.</p>
 		{:else}
 			{#each filteredCategories as cat (cat.id)}
 				{@const markedCount = cat.items.filter((i) => i.marked).length}
@@ -162,12 +151,13 @@
 							class="flex min-w-0 flex-1 items-center gap-1 text-left text-3xs font-bold uppercase tracking-wide text-dim-80 hover:text-surface-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 dark:hover:text-surface-50"
 							on:click={() => toggleGroupCollapse(cat.id)}
 						>
-							{#if collapsed}<ChevronRight size={11} class="flex-none" />{:else}<ChevronDown size={11} class="flex-none" />{/if}
-							<span class="truncate">{cat.label}</span>
+							{#if collapsed}<ChevronRight size={11} class="flex-none" aria-hidden="true" />{:else}<ChevronDown size={11} class="flex-none" aria-hidden="true" />{/if}
+							<span class="min-w-0 truncate">{cat.label}</span>
 							<span class="flex-none font-normal tabular-nums text-dim-65">({markedCount}/{cat.items.length})</span>
 						</button>
 						<button
 							type="button"
+							aria-label="Add all {cat.label.toLowerCase()}"
 							data-testid="armory-param-group-add-{cat.id}"
 							class="flex-none px-1.5 py-0.5 text-2xs font-medium text-primary-600 hover:bg-primary-500/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:text-dim-45 disabled:hover:bg-transparent dark:text-primary-400"
 							disabled={unmarkedCount === 0}
@@ -199,14 +189,15 @@
 									on:click={() => onToggle(param)}
 								>
 									<span
+										aria-hidden="true"
 										class="flex h-3.5 w-3.5 flex-none items-center justify-center border {param.marked
 											? 'border-amber-500 bg-amber-500 text-white'
 											: 'border-surface-500/45'}"
 									>
-										{#if param.marked}<Check size={10} />{/if}
+										{#if param.marked}<Check size={10} aria-hidden="true" />{/if}
 									</span>
 									<span class="min-w-0 flex-1 truncate font-mono font-medium">{param.name}</span>
-									<span class="max-w-[7rem] truncate font-mono text-2xs text-dim-55">{shortVal(param.value)}</span>
+									<span class="min-w-0 max-w-[7rem] truncate font-mono text-2xs text-dim-55">{shortValue(param.value, 28)}</span>
 									{#if param.marked && param.positionIndex != null}
 										<span class="flex-none bg-amber-500/20 px-1 font-mono text-3xs font-bold tabular-nums text-amber-700 dark:text-amber-300">
 											#{param.positionIndex}
@@ -235,7 +226,7 @@
 			}}
 		>
 			<span>Configure run</span>
-			<Play size={11} />
+			<Play size={11} aria-hidden="true" />
 		</button>
 	</div>
 </div>

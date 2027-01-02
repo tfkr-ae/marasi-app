@@ -79,9 +79,6 @@ const narrow = readable(false, (set) => {
 	return () => query.removeEventListener?.("change", onChange);
 });
 
-/** Whether the viewport is at phone width (`<= 40rem`, desktop or mobile). */
-export const compactWidth = narrow;
-
 /** Whether the app is a phone-width mobile layout (`mobile` under COMPACT_QUERY). */
 export const phoneWidth = derived([mobile, narrow], ([$mobile, $narrow]) => $mobile && $narrow);
 

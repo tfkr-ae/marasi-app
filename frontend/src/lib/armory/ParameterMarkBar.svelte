@@ -7,8 +7,9 @@
 	// between `Values` and `Keys` / `Attrs`.
 	import { onDestroy } from "svelte";
 	import { Check, ChevronDown, Eraser, Plus } from "lucide-svelte";
+	import SegmentedControl from "../components/SegmentedControl.svelte";
 	import { pageSheet } from "../overlayIsolation.js";
-	import { buildSplitGroups } from "./templateParameters.js";
+	import { buildSplitGroups, hoverRangeFor, shortValue } from "./templateParameters.js";
 
 	export let analysis = { categories: [], params: [], positions: [], bodyFormat: null };
 	export let onAdd = () => {};
@@ -21,6 +22,7 @@
 	export let activeGroupId = null;
 
 	const POPOVER_WIDTH = 264;
+	const popoverId = Symbol("armory-mark-popover");
 
 	let openGroupId = null;
 	let popoverStyle = "";
@@ -40,11 +42,6 @@
 	function activeCatForGroup(group) {
 		if (!group.secondary) return group.primary;
 		return groupSubMode[group.id] === "secondary" ? group.secondary : group.primary;
-	}
-
-	function shortVal(v) {
-		if (v === "") return "(empty)";
-		return v.length > 24 ? `${v.slice(0, 24)}…` : v;
 	}
 
 	function positionPopover(groupId) {
@@ -69,6 +66,9 @@
 		}
 		openGroupId = group.id;
 		positionPopover(group.id);
+		if (typeof window !== "undefined") {
+			window.dispatchEvent(new CustomEvent("armory-popover-open", { detail: popoverId }));
+		}
 	}
 
 	function closePopover(returnFocus = false) {
@@ -76,6 +76,12 @@
 		openGroupId = null;
 		onHover([]);
 		if (returnFocus && prevId) triggerEls[prevId]?.focus?.();
+	}
+
+	function handleOtherPopoverOpen(event) {
+		if (event.detail !== popoverId && openGroupId) {
+			closePopover(false);
+		}
 	}
 
 	function handleWindowKeydown(event) {
@@ -93,23 +99,11 @@
 	function hoverParams(params, preferAdd) {
 		const unmarked = preferAdd ? params.filter((p) => !p.marked) : [];
 		const list = unmarked.length > 0 ? unmarked : params;
-		onHover(
-			list.map((p) => ({
-				from: p.marked ? p.from : p.rawFrom,
-				to: p.marked ? p.to : p.rawTo,
-				kind: unmarked.length > 0 ? "add" : "focus",
-			})),
-		);
+		onHover(list.map(hoverRangeFor));
 	}
 
 	function hoverParam(param) {
-		onHover([
-			{
-				from: param.marked ? param.from : param.rawFrom,
-				to: param.marked ? param.to : param.rawTo,
-				kind: param.marked ? "focus" : "add",
-			},
-		]);
+		onHover([hoverRangeFor(param)]);
 	}
 
 	onDestroy(() => {
@@ -119,8 +113,9 @@
 
 <svelte:window
 	on:click={() => openGroupId && closePopover(false)}
-	on:keydown={handleWindowKeydown}
+	on:keydown|capture={handleWindowKeydown}
 	on:resize={handleWindowChange}
+	on:armory-popover-open={handleOtherPopoverOpen}
 />
 
 {#if splitGroups.length > 0 || markerCount > 0}
@@ -149,7 +144,7 @@
 					onHover([]);
 				}}
 			>
-				<Plus size={11} />
+				<Plus size={11} aria-hidden="true" />
 				<span>All values</span>
 				<span class="tabular-nums text-dim-75">{unmarkedAllValues.length}</span>
 			</button>
@@ -193,7 +188,7 @@
 						title="Pick specific {group.label.toLowerCase()}"
 						on:click={() => toggleGroupMenu(group)}
 					>
-						<ChevronDown size={11} />
+						<ChevronDown size={11} aria-hidden="true" />
 					</button>
 				</div>
 			</div>
@@ -210,7 +205,7 @@
 					onClear();
 				}}
 			>
-				<Eraser size={11} />
+				<Eraser size={11} aria-hidden="true" />
 				<span>Clear</span>
 			</button>
 		{/if}
@@ -222,42 +217,34 @@
 	<div
 		role="dialog"
 		aria-label="{activeGroup.label} parameters"
+		data-armory-popover=""
 		data-testid="mark-group-popover"
 		use:pageSheet={() => closePopover(false)}
-		class="fixed z-50 border border-surface-500/40 bg-surface-50 shadow-xl dark:bg-surface-800"
+		class="fixed z-50 overscroll-contain border border-surface-500/40 bg-surface-50 shadow-xl dark:bg-surface-800"
 		style={popoverStyle}
 		on:click|stopPropagation
 	>
 		<div class="flex items-center justify-between gap-2 border-b border-surface-500/25 px-2.5 py-1.5">
-			<span class="text-xs font-bold">{activeGroup.label}</span>
+			<span class="min-w-0 truncate text-xs font-bold">{activeGroup.label}</span>
 			{#if activeGroup.secondary}
-				<div class="inline-flex border border-surface-500/35 text-3xs">
-					<button
-						type="button"
-						class="px-1.5 py-0.5 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 {groupSubMode[activeGroup.id] !== 'secondary'
-							? 'bg-primary-500 text-white'
-							: 'text-dim-70 hover:bg-surface-200 dark:hover:bg-surface-700'}"
-						on:click={() => (groupSubMode = { ...groupSubMode, [activeGroup.id]: "primary" })}
-					>
-						{activeGroup.primaryTab}
-					</button>
-					<button
-						type="button"
-						class="border-l border-surface-500/35 px-1.5 py-0.5 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 {groupSubMode[activeGroup.id] === 'secondary'
-							? 'bg-primary-500 text-white'
-							: 'text-dim-70 hover:bg-surface-200 dark:hover:bg-surface-700'}"
-						on:click={() => (groupSubMode = { ...groupSubMode, [activeGroup.id]: "secondary" })}
-					>
-						{activeGroup.secondaryTab}
-					</button>
-				</div>
+				<SegmentedControl
+					label="{activeGroup.label} mode"
+					size="bar"
+					options={[
+						{ value: "primary", label: activeGroup.primaryTab },
+						{ value: "secondary", label: activeGroup.secondaryTab },
+					]}
+					value={groupSubMode[activeGroup.id] === "secondary" ? "secondary" : "primary"}
+					onPick={(next) => (groupSubMode = { ...groupSubMode, [activeGroup.id]: next })}
+				/>
 			{/if}
 		</div>
 
-		<div class="max-h-60 overflow-y-auto p-1">
+		<div class="max-h-60 overflow-y-auto overscroll-contain p-1">
 			{#each shownCategory.items as param (param.id)}
 				<button
 					type="button"
+					aria-pressed={param.marked}
 					class="flex w-full items-center gap-2 px-2 py-1 text-left text-xs hover:bg-surface-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 dark:hover:bg-surface-700"
 					on:mouseenter={() => hoverParam(param)}
 					on:mouseleave={() => onHover([])}
@@ -266,11 +253,12 @@
 					on:click={() => onToggle(param)}
 				>
 					<span
+						aria-hidden="true"
 						class="flex h-3.5 w-3.5 flex-none items-center justify-center border {param.marked
 							? 'border-amber-500 bg-amber-500 text-white'
 							: 'border-surface-500/45'}"
 					>
-						{#if param.marked}<Check size={10} />{/if}
+						{#if param.marked}<Check size={10} aria-hidden="true" />{/if}
 					</span>
 					<span class="min-w-0 flex-1 truncate font-mono">{param.name}</span>
 					{#if param.positionIndex !== null}
@@ -278,7 +266,7 @@
 							#{param.positionIndex}
 						</span>
 					{/if}
-					<span class="max-w-[5.5rem] truncate font-mono text-2xs text-dim-55">{shortVal(param.value)}</span>
+					<span class="min-w-0 max-w-[5.5rem] truncate font-mono text-2xs text-dim-55">{shortValue(param.value)}</span>
 				</button>
 			{/each}
 		</div>
@@ -293,7 +281,7 @@
 					onHover([]);
 				}}
 			>
-				Mark all ({shownCategory.items.length})
+				Mark all (<span class="tabular-nums">{shownCategory.items.length}</span>)
 			</button>
 			<button
 				type="button"

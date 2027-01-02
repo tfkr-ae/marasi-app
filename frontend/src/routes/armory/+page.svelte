@@ -118,6 +118,7 @@
 	import {
 		defaultRunSettings,
 		formatValidationError,
+		missingWordlistError,
 		normalizeRunSettings,
 		resolveWireWordlists,
 		switchAttackType,
@@ -129,7 +130,7 @@
 	import { isGrpcRun } from "../../lib/armory/traffic.js";
 	import { isSuperseded } from "../../lib/service/errors.js";
 	import { swipePanes } from "../../lib/paneSwipe.js";
-	import { compactWidth, mobile, phoneWidth } from "../../lib/platform.js";
+	import { mobile, phoneWidth } from "../../lib/platform.js";
 	import { pairMenu } from "../../lib/pairEditorMenu.js";
 	import { pairURL } from "../../lib/ledger/rowMenu.js";
 	import { observeSize } from "../../lib/observeSize.js";
@@ -175,6 +176,7 @@
 	let launching = false;
 	let validating = true;
 	let validationError = "";
+	let validationErrorKind = "error";
 	let validationReady = false;
 	let validationTimer;
 	let validationRequest = 0;
@@ -212,7 +214,7 @@
 	$: savedMobileTab = mobileTab;
 	$: savedTrafficOpen = trafficOpen;
 	$: savedDrawerExpanded = drawerExpanded;
-	$: phoneLayout = $phoneWidth || $compactWidth;
+	$: phoneLayout = $phoneWidth;
 	$: mobileTabIndex = phoneTabIndex(mobileTab);
 	$: if (phoneLayout && (mobileTab === "parameters" || mobileTab === "run")) inspectorTab = mobileTab;
 	$: if (!settingsOpen) highlightRanges = [];
@@ -384,10 +386,6 @@
 		);
 	}
 
-	function missingWordlistError(count) {
-		return `${count} payload ${count === 1 ? "position is" : "positions are"} missing a wordlist`;
-	}
-
 	function queueValidation(
 		templateId,
 		template,
@@ -402,11 +400,12 @@
 		const abort = (validationAbort = new AbortController());
 		const request = ++validationRequest;
 		validationError = "";
+		validationErrorKind = "error";
 		validating = !!templateId;
 		if (!templateId) return;
 
 		const wordlists = resolution.wireWordlists;
-		const missingPerPos = resolution.perPosition && resolution.resolvedByPosition.length > 0 && resolution.missingCount > 0;
+		const missingPerPos = resolution.perPosition && resolution.hasMissing;
 
 		validationTimer = setTimeout(async () => {
 			try {
@@ -423,15 +422,17 @@
 				);
 				if (request === validationRequest && missingPerPos) {
 					validationError = missingWordlistError(resolution.missingCount);
+					validationErrorKind = "error";
 				}
 			} catch (error) {
 				if (request === validationRequest) {
-					const rawText = error instanceof Error ? error.message : String(error ?? "");
-					if (missingPerPos && type === "harpoon" && /harpoon requires exactly one wordlist/i.test(rawText)) {
-						validationError = missingWordlistError(resolution.missingCount);
-					} else {
-						validationError = formatValidationError(error, { attackType: type, wireWordlists: wordlists });
-					}
+					const formatted = formatValidationError(error, {
+						attackType: type,
+						wireWordlists: wordlists,
+						missingCount: missingPerPos ? resolution.missingCount : 0,
+					});
+					validationError = formatted.text;
+					validationErrorKind = formatted.kind;
 				}
 			} finally {
 				if (request === validationRequest) validating = false;
@@ -598,11 +599,7 @@
 	}
 
 	async function createRun(start) {
-		const missingPerPos =
-			wireResolution.perPosition &&
-			templateAnalysis.positions.length > 0 &&
-			wireResolution.missingCount > 0;
-		if (!selectedTemplate || launching || validating || validationError || missingPerPos) return;
+		if (!selectedTemplate || launching || validating || validationError || wireResolution.hasMissing) return;
 		templateEditor?.cancelPrettify();
 		launching = true;
 		const templateId = selectedTemplate.ID;
@@ -752,6 +749,7 @@
 	function onWindowKeydown(event) {
 		if (event.key !== "Escape" || event.defaultPrevented) return;
 		if (openMarkGroupId || openWordlistPicker) return;
+		if (document.querySelector("[data-armory-popover]")) return;
 		if (!drawerOpen || $modalStore[0] || rowMenu.open) return;
 		if (document.querySelector("dialog[open]")) return;
 		if (!event.target?.closest?.("input, textarea, select, [contenteditable='true'], .cm-editor")) {
@@ -1005,9 +1003,16 @@
 	}
 
 	function onInspectorTabKeydown(event) {
-		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+		let next = null;
+		if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+			next = inspectorTab === "parameters" ? "run" : "parameters";
+		} else if (event.key === "Home") {
+			next = "parameters";
+		} else if (event.key === "End") {
+			next = "run";
+		}
+		if (!next) return;
 		event.preventDefault();
-		const next = inspectorTab === "parameters" ? "run" : "parameters";
 		inspectorTab = next;
 		inspectorTabEls[next]?.focus?.();
 	}
@@ -1275,7 +1280,7 @@
 						on:click={() => (mobileTab = "request")}
 						on:keydown={onPhoneTabKeydown}
 					>
-						<FileCode2 size={13} class="flex-none" />
+						<FileCode2 size={13} class="flex-none" aria-hidden="true" />
 						<span class="truncate">Request</span>
 					</button>
 					<button
@@ -1293,7 +1298,7 @@
 						on:click={() => (mobileTab = "parameters")}
 						on:keydown={onPhoneTabKeydown}
 					>
-						<ListFilter size={13} class="flex-none" />
+						<ListFilter size={13} class="flex-none" aria-hidden="true" />
 						<span class="truncate">Params</span>
 						<span
 							data-testid="armory-phone-tab-parameters-count"
@@ -1317,15 +1322,16 @@
 						on:click={() => (mobileTab = "run")}
 						on:keydown={onPhoneTabKeydown}
 					>
-						<Sliders size={13} class="flex-none" />
+						<Sliders size={13} class="flex-none" aria-hidden="true" />
 						<span class="truncate">Run</span>
 						{#if hasRunError}
 							<span
 								data-testid="armory-phone-tab-run-error"
 								class="h-1.5 w-1.5 flex-none rounded-full bg-error-500"
 								title={validationError || missingWordlistError(wireResolution.missingCount)}
-								aria-label="Run configuration has a validation error"
+								aria-hidden="true"
 							></span>
+							<span class="sr-only">Run configuration has a validation error</span>
 						{/if}
 					</button>
 				</div>
@@ -1393,6 +1399,7 @@
 											id="armory-tab-parameters"
 											aria-selected={inspectorTab === "parameters"}
 											aria-controls="armory-panel-parameters"
+											tabindex={inspectorTab === "parameters" ? 0 : -1}
 											data-testid="armory-tab-parameters"
 											class="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-500 {inspectorTab === 'parameters'
 												? 'border-primary-500 text-primary-600 dark:text-primary-400'
@@ -1400,7 +1407,7 @@
 											on:click={() => (inspectorTab = "parameters")}
 											on:keydown={onInspectorTabKeydown}
 										>
-											<ListFilter size={13} class="flex-none" />
+											<ListFilter size={13} class="flex-none" aria-hidden="true" />
 											<span class="truncate">Parameters</span>
 											<span
 												data-testid="armory-tab-parameters-count"
@@ -1416,6 +1423,7 @@
 											id="armory-tab-run"
 											aria-selected={inspectorTab === "run"}
 											aria-controls="armory-panel-run"
+											tabindex={inspectorTab === "run" ? 0 : -1}
 											data-testid="armory-tab-run"
 											class="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-500 {inspectorTab === 'run'
 												? 'border-primary-500 text-primary-600 dark:text-primary-400'
@@ -1423,15 +1431,16 @@
 											on:click={() => (inspectorTab = "run")}
 											on:keydown={onInspectorTabKeydown}
 										>
-											<Sliders size={13} class="flex-none" />
+											<Sliders size={13} class="flex-none" aria-hidden="true" />
 											<span class="truncate">Run & Wordlists</span>
 											{#if hasRunError}
 												<span
 													data-testid="armory-tab-run-error"
 													class="h-1.5 w-1.5 flex-none rounded-full bg-error-500"
 													title={validationError || missingWordlistError(wireResolution.missingCount)}
-													aria-label="Run configuration has a validation error"
+													aria-hidden="true"
 												></span>
+												<span class="sr-only">Run configuration has a validation error</span>
 											{/if}
 										</button>
 									</div>
@@ -1444,8 +1453,8 @@
 										title="Hide run settings"
 										on:click={() => (settingsOpen = false)}
 									>
-										<ChevronRight size={13} class="hidden lg:block" />
-										<ChevronDown size={13} class="lg:hidden" />
+										<ChevronRight size={13} class="hidden lg:block" aria-hidden="true" />
+										<ChevronDown size={13} class="lg:hidden" aria-hidden="true" />
 									</button>
 								</div>
 							{/if}
@@ -1495,9 +1504,11 @@
 										bind:maxConcurrent
 										positions={templateAnalysis.positions}
 										wordlists={$armoryStore.wordlists}
+										{wireResolution}
 										{launching}
 										{validating}
 										{validationError}
+										{validationErrorKind}
 										onAttackTypeChange={handleAttackTypeChange}
 										onHarpoonModeChange={handleHarpoonModeChange}
 										onSetSharedWordlist={handleSetSharedWordlist}
@@ -1521,7 +1532,7 @@
 								title="Show run settings"
 								on:click={() => (settingsOpen = true)}
 							>
-								<ChevronRight size={13} />
+								<ChevronRight size={13} aria-hidden="true" />
 								<span class="lg:[writing-mode:vertical-rl]">Run settings</span>
 							</button>
 						{/if}
@@ -1687,25 +1698,26 @@
 {/if}
 
 <style>
-	/* Phone 3-pane horizontal pager (<= 40rem): the track sits one pane-width
-	   left per tab and follows the finger by paneSwipe.js's --swipe-dx, with
-	   no transition while it drags. Each pane resets --swipe-dx and paints an
-	   opaque surface so Android's WebView leaves zero stale pixels. */
-	:global(.armory-phone-pager) {
+	/* Phone 3-pane horizontal pager (mobile <= 40rem): the track sits one
+	   pane-width left per tab and follows the finger by paneSwipe.js's
+	   --swipe-dx, with no transition while it drags. Each pane resets
+	   --swipe-dx and paints an opaque surface so Android's WebView leaves
+	   zero stale pixels. Scoped strictly under html.mobile. */
+	:global(html.mobile .armory-phone-pager) {
 		touch-action: pan-y;
 	}
-	:global(.armory-phone-track) {
+	:global(html.mobile .armory-phone-track) {
 		left: calc(var(--tab-index, 0) * -100% + var(--swipe-dx, 0px));
 		transition: left 220ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
-	:global(.armory-phone-pager[data-swiping] > .armory-phone-track) {
+	:global(html.mobile .armory-phone-pager[data-swiping] > .armory-phone-track) {
 		transition: none;
 	}
-	:global(.armory-phone-pane) {
+	:global(html.mobile .armory-phone-pane) {
 		--swipe-dx: 0px;
 		background-color: rgb(var(--color-surface-50));
 	}
-	:global(html.dark .armory-phone-pane) {
+	:global(html.mobile.dark .armory-phone-pane) {
 		background-color: rgb(var(--color-surface-900));
 	}
 	/* Tablet mobile (> 40rem, stacked below lg): the inspector shrinks and

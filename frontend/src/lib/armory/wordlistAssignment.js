@@ -86,25 +86,37 @@ export function formatWordlistSize(bytes) {
   return formatBytes(Math.round(n));
 }
 
+/** Human-readable message for missing per-position wordlists. */
+export function missingWordlistError(count) {
+  return `${count} payload ${count === 1 ? "position is" : "positions are"} missing a wordlist`;
+}
+
 /**
- * Maps a Marasi `POST /armory/run/validate` error to user-facing text.
- * When an older Marasi service rejects distinct per-position `harpoon`
- * wordlists with `harpoon requires exactly one wordlist`, returns a clear
- * upgrade hint instead.
+ * Maps a Marasi `POST /armory/run/validate` error to a structured user-facing
+ * notice (`{ text, kind: "hint" | "error" }`).
+ * - When per-position harpoon has missing wordlists and an older service answers
+ *   `harpoon requires exactly one wordlist`, reports the missing count as an `"error"`.
+ * - When an older Marasi service rejects distinct per-position `harpoon`
+ *   wordlists with `harpoon requires exactly one wordlist`, returns the clear
+ *   upgrade `"hint"`.
+ * - All other errors (including `broadside requires exactly one wordlist`) stay `"error"`.
  */
-export function formatValidationError(error, { attackType = "harpoon", wireWordlists = [] } = {}) {
+export function formatValidationError(
+  error,
+  { attackType = "harpoon", wireWordlists = [], missingCount = 0 } = {},
+) {
   const text = error instanceof Error ? error.message : String(error ?? "");
-  if (!text) return "";
+  if (!text) return { text: "", kind: "error" };
   const list = Array.isArray(wireWordlists) ? wireWordlists : [];
-  if (
-    attackType === "harpoon" &&
-    list.length > 1 &&
-    list.every((w) => typeof w === "string" && w.length > 0) &&
-    LEGACY_HARPOON_ERROR.test(text)
-  ) {
-    return LEGACY_HARPOON_HINT;
+  if (attackType === "harpoon" && LEGACY_HARPOON_ERROR.test(text)) {
+    if (missingCount > 0) {
+      return { text: missingWordlistError(missingCount), kind: "error" };
+    }
+    if (list.length > 1 && list.every((w) => typeof w === "string" && w.length > 0)) {
+      return { text: LEGACY_HARPOON_HINT, kind: "hint" };
+    }
   }
-  return text;
+  return { text, kind: "error" };
 }
 
 /**
@@ -195,11 +207,13 @@ export function resolveWireWordlists({
   const map = perPositionWordlists && typeof perPositionWordlists === "object" ? perPositionWordlists : {};
 
   if (attackType === "broadside" || (attackType === "harpoon" && !harpoonPerPosition)) {
+    const missingCount = shared ? 0 : 1;
     return {
       wireWordlists: shared ? [shared] : [],
       perPosition: false,
       resolvedByPosition: [],
-      missingCount: shared ? 0 : 1,
+      missingCount,
+      hasMissing: missingCount > 0,
       collapsed: false,
     };
   }
@@ -213,6 +227,7 @@ export function resolveWireWordlists({
         perPosition: true,
         resolvedByPosition: [],
         missingCount: 0,
+        hasMissing: false,
         collapsed: false,
       };
     }
@@ -223,6 +238,7 @@ export function resolveWireWordlists({
       perPosition: true,
       resolvedByPosition: resolved,
       missingCount,
+      hasMissing: missingCount > 0,
       collapsed: allSame && list.length > 1,
     };
   }
@@ -235,6 +251,7 @@ export function resolveWireWordlists({
     perPosition: true,
     resolvedByPosition: resolved,
     missingCount,
+    hasMissing: missingCount > 0,
     collapsed: false,
   };
 }
@@ -277,9 +294,10 @@ export function switchHarpoonMode(
 
 /**
  * Switches attack type while preserving compatible wordlist assignments.
- * When moving to a single-wordlist mode (`broadside`, or `harpoon` in
- * `One for all`) and `sharedWordlist` is empty, seeds it from the first
- * assigned per-position wordlist so the researcher doesn't have to re-pick.
+ * - Moving to a single-wordlist mode (`broadside`, or `harpoon` in `One for all`)
+ *   with an empty `sharedWordlist` seeds it from the first assigned position.
+ * - Moving to a per-position mode (`tandem` or `maelstrom`) with `sharedWordlist`
+ *   set and empty `perPositionWordlists` seeds current positions from `sharedWordlist`.
  */
 export function switchAttackType(
   { sharedWordlist = "", perPositionWordlists = {}, harpoonPerPosition = false },
@@ -295,6 +313,13 @@ export function switchAttackType(
       if (nextMap[p.index]) {
         nextShared = nextMap[p.index];
         break;
+      }
+    }
+  } else if ((nextAttackType === "tandem" || nextAttackType === "maelstrom") && nextShared) {
+    const hasAnyPerPos = Object.values(nextMap).some(Boolean);
+    if (!hasAnyPerPos) {
+      for (const p of positions || []) {
+        nextMap[p.index] = nextShared;
       }
     }
   }

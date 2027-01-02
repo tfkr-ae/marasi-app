@@ -7,7 +7,9 @@ import {
   buildSplitGroups,
   buildToggleChanges,
   filterParameterCategories,
+  hoverRangeFor,
   parsePositions,
+  shortValue,
 } from "./templateParameters.js";
 
 function applyRawChanges(text, changes) {
@@ -329,7 +331,7 @@ test("analyzeTemplate detects XML element text values and non-xmlns attributes",
   );
 });
 
-test("analyzeTemplate detects named and protoscope protobuf values on gRPC/Connect templates", () => {
+test("analyzeTemplate detects named and protobuf text form values on gRPC/Connect templates", () => {
   const named = [
     "POST /acme.Users/GetUser HTTP/2",
     ":authority: grpc.example",
@@ -544,4 +546,197 @@ test("filterParameterCategories matches category label, parameter name, or value
   // Unmatched query returns empty list without mutating original categories.
   assert.deepEqual(filterParameterCategories(categories, "nonexistent-xyz"), []);
   assert.equal(categories.find((c) => c.id === "cookie-values").items.length, 2);
+});
+
+test("analyzeTemplate and buildAddChanges never double-wrap overlapping or repeated {{.Payload}} actions", () => {
+  const colliding = 'GET /api?a={{.Payload 0 "alpha"}}&b=@@beta@@&c=plain HTTP/1.1\r\nHost: app.example\r\n\r\n';
+  const colRes = analyzeTemplate(colliding);
+  const colQuery = colRes.categories.find((c) => c.id === "query-values").items;
+  assert.deepEqual(
+    colQuery.map((p) => [p.name, p.marked, p.marker?.kind ?? null, p.positionIndex]),
+    [
+      ["a", true, "action", 0],
+      ["b", true, "marker", 0],
+      ["c", false, null, null],
+    ],
+  );
+  // Additive auto-mark wraps only `c`, leaving colliding {{.Payload 0}} and @@beta@@ untouched.
+  const colAfter = applyRawChanges(colliding, buildAddChanges(colliding, colQuery));
+  assert.equal(
+    colAfter,
+    'GET /api?a={{.Payload 0 "alpha"}}&b=@@beta@@&c=@@plain@@ HTTP/1.1\r\nHost: app.example\r\n\r\n',
+  );
+
+  const repeated = 'GET /api?a={{.Payload 0 "alpha"}}&b={{.Payload 0 "alpha"}}&c=plain HTTP/1.1\r\nHost: app.example\r\n\r\n';
+  const repRes = analyzeTemplate(repeated);
+  const repQuery = repRes.categories.find((c) => c.id === "query-values").items;
+  assert.deepEqual(
+    repQuery.map((p) => [p.name, p.marked, p.marker?.kind ?? null, p.positionIndex]),
+    [
+      ["a", true, "action", 0],
+      ["b", true, "action", 0],
+      ["c", false, null, null],
+    ],
+  );
+  // Unique positions stays deduplicated by index (one #0 slot for RunSettings).
+  assert.equal(repRes.positions.length, 1);
+  assert.equal(
+    applyRawChanges(repeated, buildAddChanges(repeated, repQuery)),
+    'GET /api?a={{.Payload 0 "alpha"}}&b={{.Payload 0 "alpha"}}&c=@@plain@@ HTTP/1.1\r\nHost: app.example\r\n\r\n',
+  );
+});
+
+test("analyzeTemplate detects pretty-printed JSON bare @@@@ before newline/closing delimiter", () => {
+  const doc = [
+    "POST /api/item HTTP/1.1",
+    "Host: app.example",
+    "Content-Type: application/json",
+    "",
+    "{",
+    '  "slot": @@@@',
+    "}",
+  ].join("\n");
+
+  const res = analyzeTemplate(doc);
+  const jsonVals = res.categories.find((c) => c.id === "json-values").items;
+  assert.deepEqual(
+    jsonVals.map((p) => [p.name, p.marked, p.positionIndex, doc.slice(p.from, p.to)]),
+    [["slot", true, 0, "@@@@"]],
+  );
+  assert.deepEqual(
+    res.positions.map((p) => [p.index, p.location]),
+    [[0, "json: slot"]],
+  );
+  assert.equal(
+    applyRawChanges(doc, buildToggleChanges(doc, jsonVals[0])),
+    ["POST /api/item HTTP/1.1", "Host: app.example", "Content-Type: application/json", "", "{", '  "slot": ', "}"].join("\n"),
+  );
+
+  // Bare @@@@ inside a pretty-printed array.
+  const arrDoc = [
+    "POST /api/list HTTP/1.1",
+    "Host: app.example",
+    "Content-Type: application/json",
+    "",
+    "{",
+    '  "items": [',
+    "    @@@@",
+    "  ]",
+    "}",
+  ].join("\n");
+  const arrRes = analyzeTemplate(arrDoc);
+  assert.deepEqual(
+    arrRes.positions.map((p) => [p.index, p.location]),
+    [[0, "json: items[0]"]],
+  );
+});
+
+test("wrapChangesFor safely escapes trailing \\, trailing @, and inner @@ without double-escaping \\@", () => {
+  const cases = [
+    {
+      name: "trailing backslash",
+      doc: "GET /x?p=foo\\ HTTP/1.1\r\nHost: app.example\r\n\r\n",
+      param: "p",
+      expectedWrapped: "GET /x?p=@@foo\\\\@@ HTTP/1.1\r\nHost: app.example\r\n\r\n",
+      expectedFallback: "foo\\",
+      expectedUnwrapped: "GET /x?p=foo\\\\ HTTP/1.1\r\nHost: app.example\r\n\r\n",
+    },
+    {
+      name: "trailing at-sign",
+      doc: "GET /x?p=foo@ HTTP/1.1\r\nHost: app.example\r\n\r\n",
+      param: "p",
+      expectedWrapped: "GET /x?p=@@foo\\@@@ HTTP/1.1\r\nHost: app.example\r\n\r\n",
+      expectedFallback: "foo@",
+      expectedUnwrapped: "GET /x?p=foo\\@ HTTP/1.1\r\nHost: app.example\r\n\r\n",
+    },
+    {
+      name: "inner unescaped @@",
+      doc: "GET /x?p=a@@b HTTP/1.1\r\nHost: app.example\r\n\r\n",
+      param: "p",
+      expectedWrapped: "GET /x?p=@@a\\@\\@b@@ HTTP/1.1\r\nHost: app.example\r\n\r\n",
+      expectedFallback: "a@@b",
+      expectedUnwrapped: "GET /x?p=a\\@\\@b HTTP/1.1\r\nHost: app.example\r\n\r\n",
+    },
+    {
+      name: "already-escaped \\@ from from-pair",
+      doc: "GET /x?email=user\\@example.com HTTP/1.1\r\nHost: app.example\r\n\r\n",
+      param: "email",
+      expectedWrapped: "GET /x?email=@@user\\@example.com@@ HTTP/1.1\r\nHost: app.example\r\n\r\n",
+      expectedFallback: "user@example.com",
+      expectedUnwrapped: "GET /x?email=user\\@example.com HTTP/1.1\r\nHost: app.example\r\n\r\n",
+    },
+  ];
+
+  for (const tc of cases) {
+    const initial = analyzeTemplate(tc.doc);
+    const param = initial.params.find((p) => p.category === "query-values" && p.name === tc.param);
+    assert.ok(param, tc.name);
+
+    const wrapped = applyRawChanges(tc.doc, buildToggleChanges(tc.doc, param));
+    assert.equal(wrapped, tc.expectedWrapped, `${tc.name}: wrapped`);
+
+    const afterWrap = analyzeTemplate(wrapped);
+    assert.equal(afterWrap.positions.length, 1, `${tc.name}: single valid marker`);
+    assert.equal(afterWrap.positions[0].fallback, tc.expectedFallback, `${tc.name}: fallback`);
+    assert.equal(afterWrap.positions[0].location, `query: ${tc.param}`, `${tc.name}: location`);
+
+    const markedParam = afterWrap.params.find((p) => p.category === "query-values" && p.name === tc.param);
+    assert.equal(markedParam.marked, true, `${tc.name}: marked`);
+
+    // Toggle off and re-toggle on round-trips cleanly without double-escaping.
+    const unwrapped = applyRawChanges(wrapped, buildToggleChanges(wrapped, markedParam));
+    assert.equal(unwrapped, tc.expectedUnwrapped, `${tc.name}: unwrapped`);
+    assert.equal(applyRawChanges(wrapped, buildClearChanges(wrapped)), tc.expectedUnwrapped, `${tc.name}: clear`);
+
+    const reParam = analyzeTemplate(unwrapped).params.find((p) => p.category === "query-values" && p.name === tc.param);
+    assert.equal(reParam.marked, false, `${tc.name}: unmarked after toggle`);
+    assert.equal(applyRawChanges(unwrapped, buildToggleChanges(unwrapped, reParam)), tc.expectedWrapped, `${tc.name}: re-wrap idempotent`);
+  }
+});
+
+test("analyzeTemplate detects empty non-structural headers and preserves marked empty header labels", () => {
+  const doc = [
+    "GET /api HTTP/1.1",
+    "Host: app.example",
+    "X-Debug: ",
+    "X-Token: @@@@",
+    "",
+    "",
+  ].join("\r\n");
+
+  const res = analyzeTemplate(doc);
+  const headers = res.categories.find((c) => c.id === "header-values").items;
+  assert.deepEqual(
+    headers.map((h) => [h.name, h.value, h.marked, h.positionIndex]),
+    [
+      ["X-Debug", "", false, null],
+      ["X-Token", "", true, 0],
+    ],
+  );
+  assert.deepEqual(
+    res.positions.map((p) => [p.index, p.location]),
+    [[0, "header: X-Token"]],
+  );
+
+  // Marking the empty header wraps it as @@@@; untoggling X-Token restores `X-Token: `.
+  const markedDebug = applyRawChanges(doc, buildToggleChanges(doc, headers[0]));
+  assert.ok(markedDebug.includes("X-Debug: @@@@\r\n"));
+
+  const unmarkedToken = applyRawChanges(doc, buildToggleChanges(doc, headers[1]));
+  assert.ok(unmarkedToken.includes("X-Token: \r\n"));
+});
+
+test("shortValue and hoverRangeFor provide consistent compact labels and preview spans", () => {
+  assert.equal(shortValue(""), "(empty)");
+  assert.equal(shortValue("abc"), "abc");
+  assert.equal(shortValue("a".repeat(30), 10), `${"a".repeat(10)}…`);
+
+  assert.deepEqual(
+    hoverRangeFor({ marked: false, from: 10, to: 20, rawFrom: 12, rawTo: 18 }),
+    { from: 12, to: 18, kind: "add" },
+  );
+  assert.deepEqual(
+    hoverRangeFor({ marked: true, from: 10, to: 20, rawFrom: 12, rawTo: 18 }),
+    { from: 10, to: 20, kind: "focus" },
+  );
 });
