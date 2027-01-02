@@ -142,3 +142,25 @@ test("a pair with no response yet can't swap to it", () => {
   assert.deepEqual(swapInput(from, "x", pending, { part: "response", bodyOnly: false }), { refused: "no response" });
   assert.deepEqual(swapInput(from, "x", { Request: details.Request }, { part: "response", bodyOnly: true }), { refused: "no response" });
 });
+
+test("sending to a new recipe with a name creates and renames it before queuing the input", async () => {
+  const { writable, get } = await import("svelte/store");
+  const { createChefSender } = await import("./send.js");
+  const inbox = writable([]);
+  const ops = [];
+  const recipes = {
+    create: () => (ops.push(["create"]), { id: "r-new" }),
+    rename: (id, name) => ops.push(["rename", id, name]),
+    open: (id) => ops.push(["open", id]),
+  };
+  const send = createChefSender({
+    recipes,
+    inbox,
+    goToRoute: (path) => ops.push(["goto", path]),
+    toastDone: () => {},
+    toastError: () => {},
+  });
+  assert.equal(await send({ text: "payload", name: "JWT" }, {}, "new"), true);
+  assert.deepEqual(ops, [["create"], ["rename", "r-new", "JWT"], ["goto", "/cyberchef"]]);
+  assert.deepEqual(get(inbox), ["payload"]);
+});

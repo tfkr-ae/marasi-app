@@ -4,6 +4,7 @@
 // came with, `{key, theme}`, with `presses` (../presses.js). Parts can share a namespace, such as `ui`.
 import { back } from "./back.js";
 import { editor } from "./editor.js";
+import { info } from "./info.js";
 import { look } from "./look.js";
 import { own } from "./own.js";
 import { page } from "./page.js";
@@ -15,6 +16,7 @@ import { touch } from "./touch.js";
 export const PARTS = [
   // The extension's own routes, events and log.
   own,
+  info,
 
   // The project's data.
   project,

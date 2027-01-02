@@ -1,5 +1,6 @@
 // Stored traffic and what the researcher adds to it: highlights, notes and
 // metadata. Marasi's Lua API names the methods, arguments and results.
+import { get } from "svelte/store";
 import { fields, id, isNil, json, listOf, object, oneOf, string, whole } from "../arguments.js";
 import { refuse } from "../refusal.js";
 import { send } from "../request.js";
@@ -60,6 +61,10 @@ export const traffic = {
     "traffic.get_metadata": { permission: READ, run: (mount, pair) => send(mount, "GET", `${path(pair)}/metadata`) },
     // The note's own route can't tell a pair without one from a pair that is gone.
     "traffic.get_note": { permission: READ, run: async (mount, pair) => (await head(mount, pair)).note || null },
+    "traffic.highlight_labels": {
+      permission: READ,
+      run: (mount) => Object.fromEntries((get(mount.app.highlights) ?? []).map(({ number, label }) => [number, label])),
+    },
     "traffic.set_highlight": {
       permission: WRITE,
       async run(mount, pair, highlight) {

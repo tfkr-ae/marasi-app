@@ -41,9 +41,9 @@ const attribute = (text) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot
  * `theme` the app's look now (theme.js), so the first paint has it, and `key`
  * a random one for each opening, which the outer document gets too.
  */
-export const innerDocument = ({ html, sdk, editor = "", css = "", theme, key }) =>
+export const innerDocument = ({ html, sdk, editor = "", css = "", theme, info = null, key }) =>
   `<!doctype html><html data-m-theme="${theme.mode}">${META}${css && style(css) + style(lookCss(theme), " data-m-look")}` +
-  `${editor ? inlineScript(editor) : ""}${script(sdk, key, ` data-theme="${attribute(JSON.stringify(theme))}"`)}${html}`;
+  `${editor ? inlineScript(editor) : ""}${script(sdk, key, ` data-theme="${attribute(JSON.stringify(theme))}"${info ? ` data-info="${attribute(JSON.stringify(info))}"` : ""}`)}${html}`;
 
 /**
  * The app's page in an interface's view (relay.js), the same for every

@@ -15,9 +15,10 @@ import { modalClosed } from "../../../overlayIsolation.js";
 import { decodeBase64Bytes, encodeBase64Bytes } from "../../../service/bytes.js";
 import { showToast, toastError, TOAST_KINDS } from "../../../toasts.js";
 import { shortName } from "../../extensionText.js";
-import { toResult } from "../../openTarget.js";
+import { toInterfaceOpenTarget } from "../../openTarget.js";
 import { fileNameOf, webAddress } from "../address.js";
 import { boolean, bytes, fields, filled, isNil, listOf, oneOf, string, whole } from "../arguments.js";
+import { plainName } from "../manifest.js";
 import { refuse } from "../refusal.js";
 import { createToaster } from "../toaster.js";
 
@@ -33,6 +34,14 @@ const MAX_CONFIRM_MESSAGE = 1000;
 const MAX_CONFIRM_BUTTON = 40;
 const MAX_PRETTIFY_CHARS = 2 * 1024 * 1024;
 const MAX_BADGE_COUNT = 2147483647;
+const MAX_COMMANDS = 32;
+const MAX_COMMAND_ID = 64;
+const MAX_COMMAND_LABEL = 60;
+const MAX_COMMAND_DESCRIPTION = 140;
+const MAX_COMMAND_GROUP = 40;
+const MAX_PICKER_TITLE = 120;
+const MAX_CHEF_BYTES = 5 * 1024 * 1024;
+const MAX_CHEF_NAME = 80;
 const PRETTIFY_KINDS = ["http-request", "http-response", "json", "html", "js", "css", "xml", "lua"];
 const BADGE_TONES = ["neutral", "warning", "error"];
 const ACCEPT_PATTERN = /^(?:\*\.)?\.?[a-zA-Z0-9][a-zA-Z0-9._+-]{0,31}$/;
@@ -45,6 +54,7 @@ function stateOf(mount) {
       toaster: createToaster(mount.app.page.toastStore),
       linkAt: -Infinity,
       confirming: false,
+      picking: false,
       prettifies: new Set(),
     });
   }
@@ -80,12 +90,14 @@ function toast(mount, message, kind) {
 }
 
 async function open(mount, target) {
-  const { open: to } = toResult({ open: target });
-  if (!to || to.type === "interface") throw refuse("invalid_argument", "The target must be a pair, finding, test_case or launchpad with its id, or a query");
+  const to = toInterfaceOpenTarget(target);
+  if (!to) throw refuse("invalid_argument", "The target must be a pair, finding, test_case, launchpad or messages with its id, a query, or rig_settings");
   const { toaster } = stateOf(mount);
   // Not from a hidden page, nor from under a dialog.
   const still = () => mount.isShown() && !modalOpen(mount);
-  if (!still() || !(await mount.app.page.followerFor(toaster)(to, still))) throw refuse("not_shown", "ui.open works only while the interface is on screen");
+  if (!still() || !(await mount.app.page.followerFor(toaster, mount.app.page.modalStore)(to, still, { rigId: mount.id }))) {
+    throw refuse("not_shown", "ui.open works only while the interface is on screen");
+  }
 }
 
 function setBadge(mount, badge) {
@@ -99,6 +111,96 @@ function setBadge(mount, badge) {
     { what: "badge" },
   );
   mount.app.badges?.set(mount.id, given);
+}
+
+function setCommands(mount, commands) {
+  if (!Array.isArray(commands)) throw refuse("invalid_argument", "commands must be an array");
+  if (commands.length > MAX_COMMANDS) throw refuse("invalid_argument", `commands takes at most ${MAX_COMMANDS} entries`);
+  const seen = new Set();
+  const normalized = commands.map((entry) => {
+    const given = fields(
+      entry,
+      { id: filled, label: filled, description: string, group: string },
+      { what: "command", required: ["id", "label"] },
+    );
+    const id = filled(plainName(given.id), "id").slice(0, MAX_COMMAND_ID);
+    const label = filled(plainName(given.label), "label").slice(0, MAX_COMMAND_LABEL);
+    if (seen.has(id)) throw refuse("invalid_argument", `duplicate command id "${id}"`);
+    seen.add(id);
+    const description = given.description !== undefined ? plainName(given.description).slice(0, MAX_COMMAND_DESCRIPTION) : "";
+    const group = given.group !== undefined ? plainName(given.group).slice(0, MAX_COMMAND_GROUP) : "";
+    return { id, label, description, group };
+  });
+  mount.app.commands?.set(mount.id, normalized);
+}
+
+function askComponentModal(modalStore, settings) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (value) => {
+      if (settled) return;
+      settled = true;
+      stop?.();
+      resolve(value);
+    };
+    const modal = { ...settings, response: (result) => done(result) };
+    modalStore.trigger(modal);
+    let stop = null;
+    stop = modalStore.subscribe((queue) => {
+      if (!queue.includes(modal)) done(null);
+    });
+  });
+}
+
+async function pickPairs(mount, options) {
+  const given = fields(options, { multiple: boolean, query: string, title: string });
+  const multiple = Boolean(given.multiple);
+  const rawTitle = given.title !== undefined ? plainName(given.title).slice(0, MAX_PICKER_TITLE) : "";
+  const heading = rawTitle || (multiple ? "Pick pairs" : "Pick a pair");
+  await used(mount, "ui.pick_pairs");
+  if (modalOpen(mount)) throw refuse("busy", "A dialog is open");
+  await modalClosed();
+  if (modalOpen(mount)) throw refuse("busy", "A dialog is open");
+  const state = stateOf(mount);
+  state.picking = true;
+  try {
+    const picked = await askComponentModal(mount.app.page.modalStore, {
+      type: "component",
+      component: "RigPairPicker",
+      meta: {
+        rigPairPicker: mount.id,
+        title: `${shortName(mount.extension().name)}: ${heading}`,
+        multiple,
+        query: given.query ?? "",
+      },
+    });
+    return Array.isArray(picked) ? picked : null;
+  } finally {
+    state.picking = false;
+  }
+}
+
+function bytesToChefText(data, raw) {
+  if (typeof data === "string") return data;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(raw);
+  } catch {
+    return new TextDecoder("latin1").decode(raw);
+  }
+}
+
+async function sendToCyberChef(mount, data, options) {
+  const raw = bytes(data, "data");
+  if (raw.byteLength > MAX_CHEF_BYTES) throw refuse("too_large", `data exceeds the ${MAX_CHEF_BYTES} byte limit`);
+  const given = fields(options, { name: filled });
+  const name = given.name !== undefined ? filled(plainName(given.name).slice(0, MAX_CHEF_NAME), "name") : "";
+  if (mount.app.page.chefShown && !get(mount.app.page.chefShown)) {
+    throw refuse("unsupported", "CyberChef is not available at this screen width");
+  }
+  await used(mount, "ui.send_to_cyberchef");
+  if (modalOpen(mount)) throw refuse("busy", "A dialog is open");
+  const text = bytesToChefText(data, raw);
+  await mount.app.page.sendToCyberChef(text, stateOf(mount).toaster, name ? { name } : {});
 }
 
 async function copy(mount, text) {
@@ -216,8 +318,11 @@ export const page = {
     "ui.save_file": { permission: null, run: saveFile },
     "ui.open_file": { permission: null, run: openFile },
     "ui.confirm": { permission: null, run: confirm },
+    "ui.pick_pairs": { permission: "traffic:read", run: pickPairs },
+    "ui.send_to_cyberchef": { permission: "ui:navigate", run: sendToCyberChef },
     "ui.prettify": { permission: null, run: prettifyText },
     "ui.set_badge": { permission: null, run: setBadge },
+    "ui.set_commands": { permission: null, run: setCommands },
     // What the SDK sends for a clicked link; it offers no method for it.
     "ui.link": { permission: null, run: followLink },
   },
@@ -225,18 +330,23 @@ export const page = {
     ui: {
       permission: null,
       listen(mount, name, send) {
-        if (name !== "focus") throw refuse("unknown_event", `ui has no event ${name}, only: focus`);
-        return mount.app.focus?.subscribe(mount.id, send) ?? (() => {});
+        if (name === "focus") return mount.app.focus?.subscribe(mount.id, send) ?? (() => {});
+        if (name === "command") return mount.app.commands?.subscribeCommand(mount.id, send) ?? (() => {});
+        throw refuse("unknown_event", `ui has no event ${name}, only: focus, command`);
       },
     },
   },
   start: (mount) => () => {
+    mount.app.commands?.clearFor(mount.id);
     const state = states.get(mount);
     if (!state) return;
     state.toaster.stop();
     for (const controller of state.prettifies) controller.abort(refuse("closed", "The interface was stopped"));
     state.prettifies.clear();
     if (state.confirming && get(mount.app.page.modalStore)[0]?.meta?.rigConfirm === mount.id) {
+      mount.app.page.modalStore.close?.();
+    }
+    if (state.picking && get(mount.app.page.modalStore)[0]?.meta?.rigPairPicker === mount.id) {
       mount.app.page.modalStore.close?.();
     }
   },

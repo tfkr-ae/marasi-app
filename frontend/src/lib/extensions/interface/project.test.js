@@ -14,7 +14,7 @@ const RETEST = "01980000-0000-7000-8000-000000000010";
 
 // The spec's table.
 const METHODS = {
-  "traffic:read": { traffic: ["list", "get", "count", "get_metadata", "get_note"] },
+  "traffic:read": { traffic: ["list", "get", "count", "get_metadata", "get_note", "highlight_labels"] },
   "traffic:write": { traffic: ["set_highlight", "set_metadata", "set_note"] },
   "logbook:read": { logbook: ["list_findings", "get_finding", "list_finding_retests", "get_finding_retest", "list_test_cases", "get_test_case", "get_artifact"] },
   "logbook:write": {
@@ -57,7 +57,7 @@ test("the SDK has the spec's methods and no more", async (t) => {
   const { marasi } = await open(t);
   for (const space of ["traffic", "logbook", "launchpad", "scope", "waypoints"]) {
     const spec = GATED.filter((m) => m.space === space).map((m) => m.method);
-    assert.deepEqual(Object.keys(marasi[space]).sort(), [...spec, ...(space === "traffic" ? ["on"] : [])].sort());
+    assert.deepEqual(Object.keys(marasi[space]).sort(), [...spec, ...(["traffic", "logbook", "launchpad"].includes(space) ? ["on"] : [])].sort());
     assert.ok(Object.isFrozen(marasi[space]));
   }
 });
@@ -394,4 +394,154 @@ test("nothing of another project is forwarded while the app still shows this one
   await kit.marasi.log("in order");
   await settled();
   assert.deepEqual(got, ["ours"]);
+});
+
+test("marasi.info is populated before ready() resolves and stays read-only", async (t) => {
+  const kit = await openInterface({
+    app: { apiLevel: () => 2 },
+    handOver: false,
+  });
+  t.after(kit.close);
+  kit.summary.version = "2.3.4";
+  kit.summary.development = true;
+  await kit.extensions.reload();
+
+  kit.hand();
+  await kit.marasi.ready();
+  assert.deepEqual(
+    { ...kit.marasi.info },
+    {
+      rig_id: ID,
+      package_id: "tfkr/archive",
+      rig_version: "2.3.4",
+      api_level: 2,
+      development: true,
+      project_name: "one",
+    },
+  );
+  assert.throws(() => {
+    kit.marasi.info.project_name = "hacked";
+  }, TypeError);
+
+  // Live update when development flag clears on the same digest.
+  kit.summary.development = false;
+  await kit.extensions.reload();
+  await kit.marasi.log("in order");
+  assert.equal(kit.marasi.info.development, false);
+});
+
+test("traffic.highlight_labels returns the open project's labels 1..8 and requires traffic:read", async (t) => {
+  const kit = await openInterface({ permissions: ["traffic:read"] });
+  t.after(kit.close);
+  kit.highlights.set([
+    { number: 1, label: "Auth" },
+    { number: 2, label: "Orange" },
+    { number: 3, label: "IDOR" },
+    { number: 4, label: "Green" },
+    { number: 5, label: "Cyan" },
+    { number: 6, label: "Blue" },
+    { number: 7, label: "Purple" },
+    { number: 8, label: "Pink" },
+  ]);
+  assert.deepEqual(await kit.marasi.traffic.highlight_labels(), {
+    1: "Auth",
+    2: "Orange",
+    3: "IDOR",
+    4: "Green",
+    5: "Cyan",
+    6: "Blue",
+    7: "Purple",
+    8: "Pink",
+  });
+
+  kit.summary.permissions = [];
+  await kit.extensions.reload();
+  assert.equal((await refusalOf(kit.marasi.traffic.highlight_labels())).code, "permission_denied");
+});
+
+test("settings.get_all reads all declared settings and settings.on_change fires on own settings changes", async (t) => {
+  let current = { limit: 5, mode: "fast", enabled: true };
+  const kit = await openInterface({
+    routes: { [`GET /rigs/${ID}`]: () => ({ id: ID, settings: { ...current } }) },
+  });
+  t.after(kit.close);
+
+  assert.deepEqual(await kit.marasi.settings.get_all(), { limit: 5, mode: "fast", enabled: true });
+
+  const heard = [];
+  const off = kit.marasi.settings.on_change((next) => heard.push(next));
+  await kit.marasi.log("in order");
+
+  // Unrelated document events are ignored.
+  kit.service.emit("document.updated", { owner_type: "rig", owner_id: "other", kind: "marasi.settings" });
+  kit.service.emit("document.updated", { owner_type: "rig", owner_id: ID, kind: "notes" });
+  kit.service.emit("rig.library.settings.updated", { package_id: "tfkr/other" });
+
+  // Own marasi.settings doc update triggers on_change with fresh effective settings.
+  current = { limit: 20, mode: "thorough", enabled: false };
+  kit.service.emit("document.updated", { owner_type: "rig", owner_id: ID, kind: "marasi.settings" });
+  await settled();
+  await kit.marasi.log("in order");
+  assert.deepEqual(heard, [{ limit: 20, mode: "thorough", enabled: false }]);
+
+  // Library settings update for this package also triggers on_change.
+  current = { limit: 50, mode: "thorough", enabled: false };
+  kit.service.emit("rig.library.settings.updated", { package_id: "tfkr/archive" });
+  await settled();
+  await kit.marasi.log("in order");
+  assert.deepEqual(heard, [
+    { limit: 20, mode: "thorough", enabled: false },
+    { limit: 50, mode: "thorough", enabled: false },
+  ]);
+
+  off();
+  await kit.marasi.log("in order");
+  assert.equal(kit.service.listeners("document.updated"), 0);
+});
+
+test("logbook.on and launchpad.on forward live SSE events and enforce read permissions", async (t) => {
+  const kit = await openInterface({ permissions: ["logbook:read", "launchpad:read"] });
+  t.after(kit.close);
+
+  const got = [];
+  const offFinding = kit.marasi.logbook.on("finding.created", (d) => got.push(["finding.created", d]));
+  const offTestCase = kit.marasi.logbook.on("test_case.updated", (d) => got.push(["test_case.updated", d]));
+  const offRetest = kit.marasi.logbook.on("finding.retest.created", (d) => got.push(["finding.retest.created", d]));
+  const offArtifact = kit.marasi.logbook.on("artifact.deleted", (d) => got.push(["artifact.deleted", d]));
+  const offPad = kit.marasi.launchpad.on("created", (d) => got.push(["launchpad.created", d]));
+  const offMoved = kit.marasi.launchpad.on("entries_moved", (d) => got.push(["launchpad.entries_moved", d]));
+  await kit.marasi.log("in order");
+
+  kit.service.emit("finding.created", { id: "f1", title: "IDOR" });
+  kit.service.emit("test-case.updated", { id: "t1", title: "Auth" });
+  kit.service.emit("finding.retest.created", { id: "r1", finding_id: "f1", status: "Fixed" });
+  kit.service.emit("artifact.deleted", { id: "a1" });
+  kit.service.emit("launchpad.created", { id: "l1", name: "Auth", description: "" });
+  kit.service.emit("launchpad.entries_moved", { source_launchpad_id: "l1", target_launchpad_id: "l1", request_ids: ["p1"] });
+  await kit.marasi.log("in order");
+
+  assert.deepEqual(got, [
+    ["finding.created", { id: "f1", title: "IDOR" }],
+    ["test_case.updated", { id: "t1", title: "Auth" }],
+    ["finding.retest.created", { id: "r1", finding_id: "f1", status: "Fixed" }],
+    ["artifact.deleted", { id: "a1" }],
+    ["launchpad.created", { id: "l1", name: "Auth", description: "" }],
+    ["launchpad.entries_moved", { source_launchpad_id: "l1", target_launchpad_id: "l1", request_ids: ["p1"] }],
+  ]);
+
+  for (const off of [offFinding, offTestCase, offRetest, offArtifact, offPad, offMoved]) off();
+  await kit.marasi.log("in order");
+  assert.equal(kit.service.listeners("finding.created"), 0);
+  assert.equal(kit.service.listeners("test-case.updated"), 0);
+  assert.equal(kit.service.listeners("launchpad.created"), 0);
+
+  // Without permissions, subscriptions are refused.
+  const errors = [];
+  kit.win.console.error = (err) => errors.push(err.code);
+  kit.summary.permissions = [];
+  await kit.extensions.reload();
+  kit.marasi.logbook.on("finding.created", () => {});
+  kit.marasi.launchpad.on("created", () => {});
+  await kit.marasi.log("in order");
+  assert.deepEqual(errors, ["permission_denied", "permission_denied"]);
 });

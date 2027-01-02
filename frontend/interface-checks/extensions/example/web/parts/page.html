@@ -15,6 +15,12 @@
     <a href="mailto:someone@example.com">Mail</a>
     <a href="#page-end">To the end</a>
   </div>
+  <div class="row">
+    <button type="button" class="m-btn" data-do="commands">Commands</button>
+    <button type="button" class="m-btn" data-do="pick-pairs">Pick pairs</button>
+    <button type="button" class="m-btn" data-do="cyberchef">Send to CyberChef</button>
+    <button type="button" class="m-btn" data-do="open-settings">Rig settings</button>
+  </div>
   <p role="status"></p>
   <p id="page-end">The end</p>
 </section>
@@ -22,10 +28,11 @@
   {
     const section = document.querySelector("#page");
     const status = section.querySelector("[role=status]");
-    // Each says how it went. Copying, saving, opening a file and confirm work only straight after a click.
+    // Each says how it went. Copying, saving, opening a file, confirm, pick_pairs and send_to_cyberchef work only straight after a click.
     const does = {
       toast: () => marasi.ui.toast("Saved by the example", "success"),
       open: () => marasi.ui.open({ type: "query", query: "status:500" }),
+      "open-settings": () => marasi.ui.open({ type: "rig_settings" }),
       copy: () => marasi.ui.copy("Copied by the example"),
       save: () => marasi.ui.save_file("example.csv", "id,name\n1,é\n"),
       "open-file": async () => {
@@ -42,6 +49,16 @@
         }),
       prettify: () => marasi.ui.prettify('{"a":1,"b":2}', { kind: "json" }),
       badge: () => marasi.ui.set_badge({ count: 2, tone: "warning" }),
+      commands: () =>
+        marasi.ui.set_commands([
+          { id: "run-check", label: "Run <b>Example</b> Check", description: "Trigger check from ⌘K", group: "Checks" },
+          { id: "reset", label: "Reset View" },
+        ]),
+      "pick-pairs": async () => {
+        const picked = await marasi.ui.pick_pairs(window.pickPairsOptions ?? { title: "Pick request" });
+        return picked ? picked.map((p) => ({ id: p.id, method: p.method, path: p.path })) : null;
+      },
+      cyberchef: () => marasi.ui.send_to_cyberchef("SGVsbG8gTWFyYXNp", { name: "Example Payload" }),
       late: async () => {
         await new Promise((resolve) => setTimeout(resolve, 6000));
         return marasi.ui.copy("Too late");
@@ -53,6 +70,9 @@
         status.textContent = await run().then((value) => `${name}: ${JSON.stringify(value)}`, (err) => `${name}: ${err.code}`);
       });
     }
+    // Page-scoped ⌘K command helper for interface checks.
+    window.commandHistory = [];
+    marasi.ui.on_command((id) => window.commandHistory.push(id));
     // Focus delivery helper for interface checks.
     window.focusHistory = [];
     marasi.ui.on_focus((value) => window.focusHistory.push(value));

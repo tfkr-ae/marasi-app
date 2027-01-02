@@ -5,12 +5,13 @@
 	// removed; a new version, or other permissions, mount afresh. The layout
 	// mounts this once per project, when it is open.
 	import { onDestroy } from "svelte";
-	import { FolderCog, RotateCw } from "lucide-svelte";
+	import { Command, FolderCog, RotateCw } from "lucide-svelte";
 	import MarasiMenu from "../../components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../keybindings/app.js";
 	import { goToRoute } from "../../navigation.js";
 	import { extensionInterfaces } from "../../../stores/extensionInterfacesStore.js";
 	import { extensionsStore } from "../../../stores/extensionsStore.js";
+	import { interfaceCommands } from "../../../stores/interfaceCommandsStore.js";
 	import { interfacesAllowed } from "../../../stores/interfacesAllowedStore.js";
 	import { interfaceStarts } from "../../../stores/interfaceStartsStore.js";
 	import { startsWithProject } from "../../../stores/createInterfaceStarts.js";
@@ -49,15 +50,28 @@
 		if (ext) extensionsStore.select(id, "overview");
 		goToRoute("/extensions");
 	}
-	const menu = [
+	const baseMenu = [
 		{ actionId: "interface.reload", icon: RotateCw, handler: () => pages[id]?.reload() },
 		{ actionId: "interface.manage", icon: FolderCog, handler: manage },
 	];
-	useMenuActions(menu);
+	useMenuActions(baseMenu);
+	$: rigCommands = id ? ($interfaceCommands[id] ?? []) : [];
+	$: menuEntries = [
+		...baseMenu,
+		...rigCommands.map((cmd) => ({
+			key: `rig-command:${id}:${cmd.id}`,
+			name: cmd.label,
+			badge: cmd.group || undefined,
+			subtitle: cmd.description || cmd.group || undefined,
+			keywords: [cmd.group, cmd.description].filter(Boolean).join(" "),
+			icon: Command,
+			run: () => interfaceCommands.invoke(id, cmd.id),
+		})),
+	];
 	onDestroy(interfaceHost.onReload((rid) => pages[rid]?.reload()));
 </script>
 
-{#if id}<MarasiMenu paletteTier="page" pageName={entry?.title ?? "Interface"} pageEntries={menu} />{/if}
+{#if id}<MarasiMenu paletteTier="page" pageName={entry?.title ?? "Interface"} pageEntries={menuEntries} />{/if}
 {#each mounted as open (`${open.id} ${open.digest} ${open.permissions}`)}
 	{@const hosting = hostFor($interfaceHost, open.id, open.id === id)}
 	<InterfacePage bind:this={pages[open.id]} entry={open} active={hosting.active} slot={hosting.slot} visited={seen.has(open.id) || hosting.active} />

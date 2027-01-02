@@ -14,12 +14,27 @@ export const SDK_METHODS = {
   on_resync: { type: "method", args: "(() => {\n  ${1}\n})", detail: "(cb) -> Unsubscribe", info: "Called when events may have been missed." },
   log: { type: "method", args: '("${1:message}", "${2:info}")', detail: "(message, level?) -> Promise", info: "Writes to the rig's Logs tab." },
   store: { type: "method", args: '("${1:name}", ${2:initial}, { persist: ${3:true} })', detail: "(name, initial, opts?) -> Store", info: "Creates or returns a named store." },
+  info: {
+    type: "namespace",
+    detail: "RigInfo",
+    info: "Read-only metadata about this rig and the open project.",
+    children: {
+      rig_id: { type: "property", detail: "ID", info: "This rig's installation UUID." },
+      package_id: { type: "property", detail: "string", info: "This rig's package ID (author/slug)." },
+      rig_version: { type: "property", detail: "string", info: "This rig's semantic version." },
+      api_level: { type: "property", detail: "number", info: "The connected Marasi service's rig API level." },
+      development: { type: "property", detail: "boolean", info: "Whether this version was installed in development mode." },
+      project_name: { type: "property", detail: "string", info: "The loaded project basename (without .marasi)." },
+    },
+  },
   settings: {
     type: "namespace",
     detail: "Settings",
     info: "Read-only access to manifest.json settings.",
     children: {
       get: { type: "method", args: '("${1:key}")', detail: "(key) -> Promise<value>", info: "Reads a declared setting value." },
+      get_all: { type: "method", args: "()", detail: "() -> Promise<Record<string, value>>", info: "Reads all declared settings and their effective values." },
+      on_change: { type: "method", args: "((settings) => {\n  ${1}\n})", detail: "(cb) -> Unsubscribe", info: "Runs when the researcher updates this rig's settings." },
     },
   },
   documents: {
@@ -52,6 +67,10 @@ export const SDK_METHODS = {
       save_file: { type: "method", args: '("${1:name}", ${2:data})', detail: "(name, data) -> Promise<boolean>", info: "Opens Save dialog straight after a user gesture." },
       open_file: { type: "method", args: '({ accept: ["${1:.json}"] })', detail: "(opts?) -> Promise<OpenedFile | null>", info: "Opens a native file picker straight after a user gesture." },
       confirm: { type: "method", args: '({ title: "${1:Confirm}", message: "${2:Are you sure?}" })', detail: "(opts) -> Promise<boolean>", info: "Shows a native confirmation modal prefixed with the rig's name." },
+      pick_pairs: { type: "method", args: '({ multiple: ${1:false}, query: "${2}" })', detail: "(opts?) -> Promise<PairSummary[] | null>", info: "Opens Marasi App's native traffic pair picker (needs traffic:read)." },
+      send_to_cyberchef: { type: "method", args: '(${1:data}, { name: "${2:Payload}" })', detail: "(data, opts?) -> Promise<void>", info: "Sends bytes or text into a new CyberChef recipe (needs ui:navigate)." },
+      set_commands: { type: "method", args: '([{ id: "${1:run}", label: "${2:Run action}" }])', detail: "(commands) -> Promise<void>", info: "Registers page-scoped ⌘K commands for this rig page (max 32)." },
+      on_command: { type: "method", args: "((id) => {\n  ${1}\n})", detail: "(cb) -> Unsubscribe", info: "Runs when the researcher picks a page-scoped ⌘K command." },
       on_back: { type: "method", args: "(() => {\n  ${1:return true;}\n})", detail: "(handler) -> Unsubscribe", info: "Intercepts mobile Back (Android Back) while visible." },
       on_focus: { type: "method", args: "((focus) => {\n  ${1}\n})", detail: "(cb) -> Unsubscribe", info: "Runs when an action or notification opens this interface with a focus value." },
       set_badge: { type: "method", args: '({ count: ${1:1}, tone: "${2:neutral}" })', detail: "(badge | null) -> Promise<void>", info: "Sets or clears this rig's rail tile badge." },
@@ -72,6 +91,7 @@ export const SDK_METHODS = {
       count: { type: "method", args: '({ query: "${1}" })', detail: "(opts?) -> Promise<PairCount>", info: "Counts matching traffic pairs." },
       get_metadata: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<Metadata>", info: "Gets a pair's metadata." },
       get_note: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<string | null>", info: "Gets a pair's note." },
+      highlight_labels: { type: "method", args: "()", detail: "() -> Promise<Record<number, string>>", info: "Gets the open project's highlight labels for 1..8." },
       set_highlight: { type: "method", args: '("${1:id}", ${2:1})', detail: "(id, 1..8 | null) -> Promise<void>", info: "Sets or clears a pair's highlight." },
       set_metadata: { type: "method", args: '("${1:id}", ${2:{}})', detail: "(id, metadata) -> Promise<void>", info: "Replaces a pair's metadata." },
       set_note: { type: "method", args: '("${1:id}", "${2:note}")', detail: "(id, note) -> Promise<void>", info: "Sets or clears a pair's note." },
@@ -108,6 +128,7 @@ export const SDK_METHODS = {
       create_test_case_artifact: { type: "method", args: '("${1:test_case_id}", { filename: "${2:file}", data: ${3:data} })', detail: "(tc_id, file) -> Promise<Artifact>", info: "Attaches an artifact to a test case." },
       get_artifact: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<Artifact & { data }>", info: "Gets an artifact and its bytes." },
       delete_artifact: { type: "method", args: '("${1:id}")', detail: "(id) -> Promise<void>", info: "Deletes an artifact." },
+      on: { type: "method", args: '("${1:finding.created}", (${2:payload}) => {\n  ${3}\n})', detail: "(event, cb) -> Unsubscribe", info: "Subscribes to live Logbook events." },
     },
   },
   launchpad: {
@@ -124,6 +145,7 @@ export const SDK_METHODS = {
       unlink: { type: "method", args: '("${1:launchpad_id}", "${2:request_id}")', detail: "(lp_id, req_id) -> Promise<void>", info: "Unlinks a pair from a launchpad." },
       rename_entry: { type: "method", args: '("${1:launchpad_id}", "${2:request_id}", "${3:name}")', detail: "(lp_id, req_id, name) -> Promise", info: "Renames a launchpad entry." },
       move_entries: { type: "method", args: '("${1:launchpad_id}", { request_ids: ["${2:id}"] })', detail: "(lp_id, opts) -> Promise<ID[]>", info: "Moves or reorders launchpad entries." },
+      on: { type: "method", args: '("${1:created}", (${2:payload}) => {\n  ${3}\n})', detail: "(event, cb) -> Unsubscribe", info: "Subscribes to live Launchpad events." },
     },
   },
   scope: {

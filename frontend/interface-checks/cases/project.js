@@ -8,7 +8,15 @@ const BYTES = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
 const SPACES = ["documents", "settings", "traffic", "logbook", "launchpad", "scope", "waypoints"];
 // In Lua, not in the SDK: see the spec's "Left out". And the other way round.
 const LUA_ONLY = ["launchpad.launch", "scope.add_rule", "scope.update_rule", "scope.remove_rule", "scope.matches"];
-const SDK_ONLY = ["documents.on", "traffic.on"];
+const SDK_ONLY = [
+  "documents.on",
+  "traffic.on",
+  "traffic.highlight_labels",
+  "settings.get_all",
+  "settings.on_change",
+  "logbook.on",
+  "launchpad.on",
+];
 
 const PERMISSIONS = ["traffic:read", "traffic:write", "logbook:read", "logbook:write", "launchpad:read", "launchpad:write", "scope:read", "waypoints:read", "waypoints:write"];
 const FILES = {
@@ -305,12 +313,68 @@ export default async function (t, report) {
       await inside(`
         marasi.traffic.on("response", ({ id, status_code }) => heard.push(["response", status_code]));
         marasi.documents.on("created", ({ name }) => heard.push(["created", name]));
+        marasi.logbook.on("finding.created", ({ title }) => heard.push(["finding.created", title]));
+        marasi.launchpad.on("created", ({ name }) => heard.push(["launchpad.created", name]));
         marasi.on_resync(() => heard.push(["resync"]));
         await marasi.log("listening");`);
       await capture(t, origin, "/third");
-      await inside(`await marasi.documents.create("thing", { name: "heard", body: 1 })`);
-      await t.until("both events", async () => (await inside("return heard.length")) === 2);
-      assert.deepEqual((await inside("return heard")).sort(), [["created", "heard"], ["response", 200]]);
+      await inside(`
+        await marasi.documents.create("thing", { name: "heard", body: 1 });
+        const f = await marasi.logbook.create_finding({ title: "Heard finding" });
+        await marasi.logbook.delete_finding(f.id);
+        const p = await marasi.launchpad.create("Heard pad");
+        await marasi.launchpad.delete(p.id);
+      `);
+      await t.until("all four events", async () => (await inside("return heard.length")) === 4);
+      assert.deepEqual((await inside("return heard")).sort(), [
+        ["created", "heard"],
+        ["finding.created", "Heard finding"],
+        ["launchpad.created", "Heard pad"],
+        ["response", 200],
+      ]);
+    });
+    await report.check("marasi.info, traffic.highlight_labels, settings.get_all and settings.on_change work live", async () => {
+      const info = await inside("return { ...marasi.info }");
+      assert.equal(info.package_id, "tfkr/interface-compare");
+      assert.equal(info.rig_version, "1.0.0");
+      assert.equal(info.api_level, 1);
+      assert.equal(info.development, false);
+      assert.equal(info.project_name, "scratchpad");
+      assert.ok(info.rig_id);
+
+      assert.deepEqual(await inside("return marasi.settings.get_all()"), { word: "saved", count: 3 });
+
+      const labels = await inside("return marasi.traffic.highlight_labels()");
+      assert.equal(Object.keys(labels).length, 8);
+      assert.equal(labels[1], "Red");
+      const { url, password } = JSON.parse(await t.marasi("service", "control", "pair", "--json"));
+      const setRes = await fetch(`${url}/client-settings/marasi-app/ledger.highlight.3`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${password}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ value: "IDOR" }),
+      });
+      assert.equal(setRes.status, 200);
+      await t.until("updated highlight label", async () => (await inside("return marasi.traffic.highlight_labels()"))[3] === "IDOR");
+
+      await inside(`
+        window.settingsUpdates = [];
+        marasi.settings.on_change((next) => window.settingsUpdates.push(next));
+        await marasi.log("listening-settings");
+      `);
+      await t.click(".nav-rail a", "Rigging");
+      await page.waitFor(`location.pathname.startsWith("/extensions")`);
+      await t.click("[data-testid=extensions-page] [role=option]", TITLE);
+      const wordInput = `document.querySelector('[data-testid=extensions-page] input[type=text]')`;
+      await page.waitFor(`Boolean(${wordInput})`);
+      await page.evaluate(`(() => {
+        const el = ${wordInput};
+        el.value = "live-updated";
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+      await t.until("settings.on_change fired", async () => (await inside("return window.settingsUpdates.at(-1)?.word")) === "live-updated");
+      await t.click("[data-testid=interface-tile]", TITLE);
+      await t.until("back on compare", () => page.evaluate(`location.pathname.startsWith("/extension/")`));
     });
     await report.check("on_resync runs after events were missed, and not before", async () => {
       assert.equal(await inside("return heard.some(([name]) => name === 'resync')"), false);
@@ -333,7 +397,7 @@ export default async function (t, report) {
       await t.inside("Interface Example", `document.querySelector("#project [data-do=try]").click()`);
       const said = await t.until("its answer", () => t.inside("Interface Example", `document.querySelector("#project [role=status]").textContent`));
       assert.match(said, /^Every method answered/);
-      const [used, all] = await t.inside("Interface Example", `[[...document.querySelectorAll("#project li")].map((e) => e.textContent), ${JSON.stringify(SPACES)}.flatMap((space) => Object.keys(marasi[space]).filter((name) => name !== "on").map((name) => space + "." + name))]`);
+      const [used, all] = await t.inside("Interface Example", `[[...document.querySelectorAll("#project li")].map((e) => e.textContent), ${JSON.stringify(SPACES)}.flatMap((space) => Object.keys(marasi[space]).filter((name) => name !== "on" && name !== "on_change").map((name) => space + "." + name))]`);
       assert.deepEqual([...new Set(used)].sort(), all.sort());
       assert.equal(await page.evaluate(`Boolean(document.querySelector("[data-testid=interface-stopped]"))`), false);
     });

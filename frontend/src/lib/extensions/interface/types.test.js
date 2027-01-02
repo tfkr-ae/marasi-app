@@ -84,7 +84,12 @@ test("the types have the events there are, and a toast's kinds", async (t) => {
   t.after(kit.close);
   const said = [];
   kit.win.console.error = (err) => said.push(err.message);
-  for (const [space, events] of [["traffic", "TrafficEvents"], ["documents", "DocumentEvents"]]) {
+  for (const [space, events] of [
+    ["traffic", "TrafficEvents"],
+    ["documents", "DocumentEvents"],
+    ["logbook", "LogbookEvents"],
+    ["launchpad", "LaunchpadEvents"],
+  ]) {
     kit.marasi[space].on("nothing", () => {});
     await kit.marasi.log("in order");
     assert.deepEqual(namesOf(events), listIn(said.pop()), space);

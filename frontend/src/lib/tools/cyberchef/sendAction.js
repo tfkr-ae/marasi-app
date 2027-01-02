@@ -38,6 +38,12 @@ const send = createChefSender({
 export const sendTextToChef = (text, toastStore, target = null) => send({ text }, toastStore, target);
 
 /**
+ * Sends `text` into a new CyberChef recipe (optionally named `name`) and opens
+ * `/cyberchef`. Used by rig interfaces (`marasi.ui.send_to_cyberchef`).
+ */
+export const sendToChef = (text, toastStore, { name } = {}) => send({ text, name }, toastStore, "new");
+
+/**
  * Sends pair `pairId`'s request `raw` into recipe `target` as Insert puts it,
  * so its input tab records the pair as its source (the From bar).
  */

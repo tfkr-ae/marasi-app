@@ -6,9 +6,11 @@ import { readable, writable } from "svelte/store";
 import { createExtensionsApi } from "../../../stores/extensionsApi.js";
 import { createExtensionsStore } from "../../../stores/createExtensionsStore.js";
 import { createInterfaceBadges } from "../../../stores/createInterfaceBadges.js";
+import { createInterfaceCommands } from "../../../stores/createInterfaceCommands.js";
 import { createInterfaceFocus } from "../../../stores/createInterfaceFocus.js";
 import { createInterfaceStores } from "../../../stores/createInterfaceStores.js";
 import { fakeServiceClient } from "../../../stores/fakeServiceClient.js";
+import { effectivePalette } from "../../ledger/highlights.js";
 import { openBridge } from "./bridge.js";
 import { install } from "./sdk/install.js";
 
@@ -139,9 +141,9 @@ export const messageFrom = (source, data, ports = []) => Object.assign(new Event
  * - `stores`: what keeps the persisted stores. `reopen()`: closes the interface and opens it again, giving the new `marasi`. With `{hangs: true}` the old one never says that it went.
  * - `logged`: the lines the interface logged. `closed()`: whether the bridge closed by itself.
  */
-export async function openInterface({ permissions = [], routes = {}, app = {}, theme = THEME, isShown, isFocused, wasUsed, handOver = true } = {}) {
+export async function openInterface({ permissions = [], routes = {}, app = {}, theme = THEME, info, isShown, isFocused, wasUsed, handOver = true } = {}) {
   const status = { project: "/p/one.marasi", project_token: "run.1" };
-  const summary = { id: ID, name: "Archive", package_id: "tfkr/archive", status: "enabled", enabled: true, digest: "d1", rig_token: "ext.1", permissions };
+  const summary = { id: ID, name: "Archive", package_id: "tfkr/archive", version: "1.0.0", development: false, status: "enabled", enabled: true, digest: "d1", rig_token: "ext.1", permissions };
   const listed = [summary];
   const client = fakeServiceClient({ "GET /service/status": () => ({ ...status }), "GET /rigs": () => ({ items: listed.map((e) => ({ ...e })) }), ...routes });
   const instance = writable({ where: "local", returning: false });
@@ -162,14 +164,16 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
   const stores = createInterfaceStores();
   const focus = createInterfaceFocus();
   const badges = createInterfaceBadges();
+  const commands = createInterfaceCommands();
+  const highlights = writable(effectivePalette());
   let closes = 0;
   function start() {
     const { win, said, presses } = sdkWindow();
-    install(win, { theme });
+    install(win, { theme, info });
     const { port1, port2 } = new MessageChannel();
     const bridge = openBridge(port1, {
       extension: { id: ID, digest: summary.digest },
-      app: { extensions, api, service, stores, focus, badges, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), shortcuts: NO_SHORTCUTS, touch: NO_TOUCH, back: NO_BACK, ...app },
+      app: { extensions, api, service, stores, focus, badges, commands, highlights, apiLevel: () => 1, log: (id, line) => logged.push({ id, ...line }), theme: readable(theme), shortcuts: NO_SHORTCUTS, touch: NO_TOUCH, back: NO_BACK, ...app },
       isShown,
       wasUsed,
       isFocused,
@@ -206,6 +210,8 @@ export async function openInterface({ permissions = [], routes = {}, app = {}, t
     stores,
     focus,
     badges,
+    commands,
+    highlights,
     port: port2,
     closed: () => closes,
     close,

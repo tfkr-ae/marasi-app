@@ -58,10 +58,11 @@ Marasi App injects `window.marasi` before your HTML runs — import nothing, and
   - `marasi.store(name, initial, { persist: true })` is for **UI preferences**: a Svelte-compatible store (`$store`) saved to the project with 300 ms debounced writes, last-write-wins, and not mirrored to `hooks.lua` (await `store.ready` before mutating nested fields and watch `store.error`).
   - `marasi.documents` / `marasi:documents()` (Routes VM only) is for **durable shared config and records**.
   - `marasi:state()` is an **ephemeral shared KV** between `hooks.lua` and `routes.lua` (capped at 1 MiB total serialized JSON / 1,024 keys; wiped on rig reload, disable/enable, project switch, or restart). Persist config in `marasi:documents()` from `routes.lua` and sync a compact snapshot into `marasi:state()` for `hooks.lua`.
-  - `marasi:emit(event, payload)` pushes live-only events to `marasi.on` (capped at 64 KiB encoded JSON per event). Reserved events: `notify` (`{ message, open? }`) and `badge` (`{ count?, dot?, tone? }`, clearing on `{}` or `count == 0` with `dot` false). Also listen with `marasi.traffic.on` and `marasi.documents.on`, and re-read displayed state in `marasi.on_resync` (each returns an unsubscribe function).
-- **Opening the rig's own interface & rail badges.** Rig actions and `notify` events can return `open = { type = "interface", focus = "<id>" }` to open this rig's own page and deliver `focus` to `marasi.ui.on_focus(cb)` (buffering the latest value on cold open until subscribed). Update or clear the rig's rail tile badge (and mobile More sheet tile) live from JS with `marasi.ui.set_badge({ count?, dot?, tone? } | null)` or from Lua with `marasi:emit("badge", ...)`.
+  - `marasi:emit(event, payload)` pushes live-only events to `marasi.on` (capped at 64 KiB encoded JSON per event). Reserved events: `notify` (`{ message, open? }`) and `badge` (`{ count?, dot?, tone? }`, clearing on `{}` or `count == 0` with `dot` false). Also listen with `marasi.traffic.on`, `marasi.documents.on`, `marasi.logbook.on`, `marasi.launchpad.on`, and `marasi.settings.on_change`, read all declared settings with `marasi.settings.get_all()`, and re-read displayed state in `marasi.on_resync` (each returns an unsubscribe function).
+- **Rig & project info and highlight labels.** Read-only `marasi.info` (`{ rig_id, package_id, rig_version, api_level, development, project_name }`) is populated before `ready()` resolves. Read the open project's custom highlight names for `1..8` via `marasi.traffic.highlight_labels()` (`traffic:read`).
+- **Opening the rig's own interface, page commands, & rail badges.** Rig actions and `notify` events can return `open = { type = "interface", focus = "<id>" }` to open this rig's own page and deliver `focus` to `marasi.ui.on_focus(cb)` (buffering the latest value on cold open until subscribed). Register page-scoped `⌘K` commands with `marasi.ui.set_commands(commands)` (up to 32) and handle them with `marasi.ui.on_command(cb)` — they appear under this rig's section in `⌘K` alongside *Reload* and *Manage* and clear on close. Update or clear the rig's rail tile badge (and mobile More sheet tile) live from JS with `marasi.ui.set_badge({ count?, dot?, tone? } | null)` or from Lua with `marasi:emit("badge", ...)`.
 - **Traffic source filtering.** Pass `exclude_source: ["armory", "launchpad", "rig"]` to `marasi.traffic.list` / `count` to omit replayed/rig-sent pairs while keeping them stored in the project.
-- **User activation.** `marasi.ui.copy`, `marasi.ui.save_file`, `marasi.ui.open_file`, `marasi.ui.confirm`, and external link clicks work only immediately after a user click or key press.
+- **User activation & workbench handoffs.** `marasi.ui.copy`, `marasi.ui.save_file`, `marasi.ui.open_file`, `marasi.ui.confirm`, `marasi.ui.pick_pairs` (native traffic picker, `traffic:read`), `marasi.ui.send_to_cyberchef` (`ui:navigate`, rejects with `unsupported` at phone widths), and external link clicks work only immediately after a user click or key press. `marasi.ui.open` (`ui:navigate`) opens `pair`, `finding`, `test_case`, `launchpad`, `query`, `rig_settings` (this rig's Rigging settings/keys), and `messages` (a pair's WebSocket/Stream Messages modal).
 - **Formatting, editors, and diffs.** `marasi.ui.prettify(text, { kind })` formats HTTP messages and JSON/HTML/JS/CSS/XML/Lua off-thread. Opt in with `"editor": true` under `clients["marasi-app"]` to use `marasi.ui.create_editor` and `marasi.ui.create_diff` (CodeMirror 6 + `httpHighlight` + side-by-side/unified diff, synced to `data-m-theme`).
 - **Mobile navigation.** Use `marasi.ui.on_back` to step back from inner detail views on Android Back, and `.m-pager` + `.m-pager-pane` for swipeable mobile panes.
 - **Logging.** Uncaught errors, `console.error`, `console.warn`, and `marasi.log(msg, level)` appear in the rig's **Logs** tab marked `Interface`.
@@ -72,11 +73,11 @@ Lua and the interface share `manifest.json`'s `permissions`:
 
 | Permission | Enables on `window.marasi` |
 |---|---|
-| None | `ready`, `call`, `on`, `on_resync`, `log`, `store`, `settings`, `documents`, `ui` (except `ui.open`) |
-| `ui:navigate` | `ui.open` |
-| `traffic:read` / `traffic:write` | `traffic` reads & `traffic.on` / highlight, metadata, note writes |
-| `logbook:read` / `logbook:write` | `logbook` reads / creates, updates, deletes, links, artifacts |
-| `launchpad:read` / `launchpad:write` | `launchpad` reads / creates, updates, deletes, links, moves |
+| None | `ready`, `call`, `on`, `on_resync`, `log`, `store`, `info`, `settings`, `documents`, `ui` (except `ui.open`, `ui.pick_pairs`, `ui.send_to_cyberchef`) |
+| `ui:navigate` | `ui.open`, `ui.send_to_cyberchef` |
+| `traffic:read` / `traffic:write` | `traffic` reads, `traffic.highlight_labels`, `traffic.on`, `ui.pick_pairs` / highlight, metadata, note writes |
+| `logbook:read` / `logbook:write` | `logbook` reads & `logbook.on` / creates, updates, deletes, links, artifacts |
+| `launchpad:read` / `launchpad:write` | `launchpad` reads & `launchpad.on` / creates, updates, deletes, links, moves |
 | `scope:read` | `scope` (`rules`, `check`, `default_policy`, `enabled`) |
 | `waypoints:read` / `waypoints:write` | `waypoints` (`list`, `text`, `resolve`) / `add`, `update`, `remove`, `set_text` |
 

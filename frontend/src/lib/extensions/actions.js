@@ -17,13 +17,15 @@ const path = derived(page, ($page) => $page.url.pathname);
 const canOpenInterface = (id) => get(extensionInterfaces).some((entry) => entry.id === id);
 
 /** `follow(open, still?, options?)`: goes to toResult's `open`, or toasts that it is gone. */
-export const followerFor = (toastStore) =>
+export const followerFor = (toastStore, modalStore = null) =>
   createFollower({
     client: service,
     goto: goToRoute,
     ledger: ledgerStore,
     logbook: logbookStore,
     toastStore,
+    modalStore,
+    extensions: extensionsStore,
     interfaces: extensionInterfaces,
     focus: interfaceFocus,
   });

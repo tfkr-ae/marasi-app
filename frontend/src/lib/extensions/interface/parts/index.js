@@ -18,6 +18,7 @@
 // The interface's code is not trusted: a part checks every argument.
 import { back } from "./back.js";
 import { documents } from "./documents.js";
+import { info } from "./info.js";
 import { launchpad } from "./launchpad.js";
 import { logbook } from "./logbook.js";
 import { look } from "./look.js";
@@ -34,6 +35,7 @@ import { waypoints } from "./waypoints.js";
 export const PARTS = [
   // The extension's own routes, events and log.
   own,
+  info,
 
   // The project's data.
   documents,

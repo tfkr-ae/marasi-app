@@ -81,8 +81,10 @@ export function createChefSender({
         return false;
       }
     }
-    if (target === "new") recipes.create();
-    else if (target != null) recipes.open(target);
+    if (target === "new") {
+      const made = recipes.create();
+      if (result.name && made?.id) recipes.rename?.(made.id, result.name);
+    } else if (target != null) recipes.open(target);
     inbox.update((list) => [...list, result.entry ?? result.text]);
     goToRoute("/cyberchef");
     return true;
