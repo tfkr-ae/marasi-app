@@ -890,3 +890,26 @@ export function buildClearChanges(text) {
   const markers = parsePositions(text).filter((p) => p.kind === "marker");
   return markers.flatMap(unwrapChangesFor);
 }
+
+/**
+ * Filters detected parameter categories by a case-insensitive query matching
+ * category label, parameter name, or parameter value.
+ */
+export function filterParameterCategories(categories, query) {
+  const list = categories || [];
+  const q = (query || "").trim().toLowerCase();
+  if (!q) return list;
+  const out = [];
+  for (const cat of list) {
+    const labelMatches = cat.label.toLowerCase().includes(q);
+    const items = labelMatches
+      ? cat.items
+      : cat.items.filter(
+          (item) =>
+            item.name.toLowerCase().includes(q) ||
+            item.value.toLowerCase().includes(q),
+        );
+    if (items.length > 0) out.push({ ...cat, items });
+  }
+  return out;
+}

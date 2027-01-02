@@ -6,6 +6,7 @@ import {
   buildClearChanges,
   buildSplitGroups,
   buildToggleChanges,
+  filterParameterCategories,
   parsePositions,
 } from "./templateParameters.js";
 
@@ -495,4 +496,52 @@ test("buildClearChanges strips all @@...@@ markers back to fallbacks while prese
       '{"user":"admin","slot":{{.Payload 2 "x"}}}',
     ].join("\r\n"),
   );
+});
+
+test("filterParameterCategories matches category label, parameter name, or value case-insensitively", () => {
+  const doc = [
+    "POST /api/orders?sort=desc&limit=25 HTTP/1.1",
+    "Host: shop.example",
+    "Cookie: session_id=abc123; theme=dark",
+    "Content-Type: application/json",
+    "",
+    '{"role":"member","customer":{"id":42}}',
+  ].join("\r\n");
+
+  const { categories } = analyzeTemplate(doc);
+
+  // Blank or whitespace query returns all categories intact.
+  assert.deepEqual(
+    filterParameterCategories(categories, "   ").map((c) => c.id),
+    categories.map((c) => c.id),
+  );
+
+  // Matching by category label ("cookie") keeps all cookie items and drops non-cookie categories.
+  const byCat = filterParameterCategories(categories, "COOKIE");
+  assert.deepEqual(
+    byCat.map((c) => [c.id, c.items.map((i) => i.name)]),
+    [["cookie-values", ["session_id", "theme"]]],
+  );
+
+  // Matching by parameter name ("id") finds session_id cookie and customer.id JSON key/value.
+  const byName = filterParameterCategories(categories, " id ");
+  assert.deepEqual(
+    byName.map((c) => [c.id, c.items.map((i) => i.name)]),
+    [
+      ["cookie-values", ["session_id"]],
+      ["json-values", ["customer.id"]],
+      ["json-keys", ["customer.id"]],
+    ],
+  );
+
+  // Matching by parameter value ("member") finds only the JSON role value.
+  const byVal = filterParameterCategories(categories, "member");
+  assert.deepEqual(
+    byVal.map((c) => [c.id, c.items.map((i) => [i.name, i.value])]),
+    [["json-values", [["role", "member"]]]],
+  );
+
+  // Unmatched query returns empty list without mutating original categories.
+  assert.deepEqual(filterParameterCategories(categories, "nonexistent-xyz"), []);
+  assert.equal(categories.find((c) => c.id === "cookie-values").items.length, 2);
 });

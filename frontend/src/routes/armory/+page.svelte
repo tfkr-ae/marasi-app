@@ -1,7 +1,8 @@
 <script context="module">
-	// Whether Run settings and the traffic panel are open survives page
-	// visits within a session.
+	// Whether the inspector panel, its active tab, and the traffic panel are
+	// open survives page visits within a session.
 	let savedSettingsOpen = true;
+	let savedInspectorTab = "run";
 	let savedTrafficOpen = true;
 	// Whether the drawer shows its details column, as in the Ledger.
 	let savedDrawerExpanded = false;
@@ -33,6 +34,7 @@
 		FilePlus2,
 		Link,
 		ListChecks,
+		ListFilter,
 		Maximize2,
 		Menu,
 		PanelLeft,
@@ -42,6 +44,7 @@
 		Rocket,
 		Save,
 		Send,
+		Sliders,
 		SquareArrowUpRight,
 		ToggleLeft,
 		Trash2,
@@ -91,9 +94,15 @@
 	import ArmoryDock from "../../lib/armory/ArmoryDock.svelte";
 	import ArmoryDrawer from "../../lib/armory/ArmoryDrawer.svelte";
 	import DrawerLinked from "../../lib/ledger/DrawerLinked.svelte";
+	import ParametersPanel from "../../lib/armory/ParametersPanel.svelte";
 	import RunSettings from "../../lib/armory/RunSettings.svelte";
 	import TemplateEditor from "../../lib/armory/TemplateEditor.svelte";
-	import { analyzeTemplate } from "../../lib/armory/templateParameters.js";
+	import {
+		analyzeTemplate,
+		buildAddChanges,
+		buildClearChanges,
+		buildToggleChanges,
+	} from "../../lib/armory/templateParameters.js";
 	import TemplateHeader from "../../lib/armory/TemplateHeader.svelte";
 	import TrafficRegion from "../../lib/armory/TrafficRegion.svelte";
 	import { isGrpcRun } from "../../lib/armory/traffic.js";
@@ -112,6 +121,7 @@
 	if (savedVersion !== savedArmoryState.projectStateVersion) {
 		savedVersion = savedArmoryState.projectStateVersion;
 		savedSettingsOpen = true;
+		savedInspectorTab = "run";
 		savedTrafficOpen = true;
 		savedDrawerExpanded = false;
 	}
@@ -150,6 +160,9 @@
 	let validationRequest = 0;
 	let validationAbort;
 	let settingsOpen = savedSettingsOpen;
+	let inspectorTab = savedInspectorTab;
+	let inspectorTabEls = {};
+	let highlightRanges = [];
 	let drawerMaximised = false;
 	let drawerExpanded = savedDrawerExpanded;
 	let drawerResponseMode = "raw";
@@ -171,8 +184,11 @@
 	let showFailed = false;
 
 	$: savedSettingsOpen = settingsOpen;
+	$: savedInspectorTab = inspectorTab;
 	$: savedTrafficOpen = trafficOpen;
 	$: savedDrawerExpanded = drawerExpanded;
+	$: if (!settingsOpen || inspectorTab !== "parameters") highlightRanges = [];
+	$: selectedTemplateId, (highlightRanges = []);
 	const armoryDrawerLayout = layoutAreas.armory_drawer;
 	$: drawerShare = drawerShareOf($armoryDrawerLayout.split, { trafficOpen, trafficHeight, workspaceHeight });
 
@@ -225,6 +241,8 @@
 		maxConcurrent = 10;
 		handledRouteTemplateId = null;
 		settingsOpen = true;
+		inspectorTab = "run";
+		highlightRanges = [];
 		trafficOpen = true;
 		drawerExpanded = false;
 	}
@@ -766,6 +784,29 @@
 		}
 	}
 
+	function addParameters(params) {
+		highlightRanges = [];
+		templateEditor?.applyChanges(buildAddChanges(rawTemplate, params));
+	}
+
+	function toggleParameter(param) {
+		highlightRanges = [];
+		templateEditor?.applyChanges(buildToggleChanges(rawTemplate, param));
+	}
+
+	function clearParameters() {
+		highlightRanges = [];
+		templateEditor?.applyChanges(buildClearChanges(rawTemplate));
+	}
+
+	function onInspectorTabKeydown(event) {
+		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+		event.preventDefault();
+		const next = inspectorTab === "parameters" ? "run" : "parameters";
+		inspectorTab = next;
+		inspectorTabEls[next]?.focus?.();
+	}
+
 	// The template's Prettify is an edit of its own; it wraps with the requests.
 	const toggleTemplate = {
 		onPrettify: () => templateEditor?.togglePrettify(),
@@ -994,7 +1035,7 @@
 				onSave={saveTemplate}
 				onDelete={deleteTemplate}
 			/>
-			<!-- Editor and Run settings side by side when wide, stacked when narrow. -->
+			<!-- Editor and unified inspector side by side when wide, stacked when narrow. -->
 			<div class="armory-editor-area flex min-h-0 flex-1 flex-col lg:flex-row">
 				<section class="min-h-24 min-w-0 flex-1">
 					<TemplateEditor
@@ -1003,40 +1044,133 @@
 						bind:value={rawTemplate}
 						framing={selectedTemplate.Framing ?? ""}
 						analysis={templateAnalysis}
+						{highlightRanges}
 						context={drawerOpen ? "armory.drawer" : "armory.page"}
 					/>
 				</section>
 				<section
+					data-testid="armory-inspector"
 					class="armory-run-settings flex flex-none flex-col border-t border-surface-500/30 lg:border-l lg:border-t-0 {settingsOpen
-						? 'lg:w-80'
+						? 'lg:w-96'
 						: 'lg:w-9'}"
 				>
-					<button
-						type="button"
-						class="flex flex-none items-center gap-1.5 bg-surface-50 px-3 py-1.5 text-left text-xs font-bold dark:bg-surface-900 {settingsOpen
-							? 'border-b border-surface-500/30'
-							: 'lg:h-full lg:flex-col lg:px-0 lg:py-2'}"
-						aria-expanded={settingsOpen}
-						title={settingsOpen ? "Hide run settings" : "Show run settings"}
-						on:click={() => (settingsOpen = !settingsOpen)}
-					>
-						{#if settingsOpen}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
-						<span class={settingsOpen ? "" : "lg:[writing-mode:vertical-rl]"}>Run settings</span>
-					</button>
 					{#if settingsOpen}
-						<div class="armory-run-body flex max-h-80 min-h-0 flex-col lg:max-h-none lg:flex-1">
-							<RunSettings
-								bind:attackType
-								bind:useHTTPS
-								bind:selectedWordlists
-								bind:maxConcurrent
-								{launching}
-								{validating}
-								{validationError}
-								onLaunch={() => createRun(true)}
-								onDraft={() => createRun(false)}
-							/>
+						<div class="flex h-8 flex-none items-stretch border-b border-surface-500/30 bg-surface-50 text-xs dark:bg-surface-900">
+							<div
+								role="tablist"
+								aria-label="Armory inspector"
+								class="flex min-w-0 flex-1 items-stretch"
+							>
+								<button
+									bind:this={inspectorTabEls.parameters}
+									type="button"
+									role="tab"
+									id="armory-tab-parameters"
+									aria-selected={inspectorTab === "parameters"}
+									aria-controls="armory-panel-parameters"
+									data-testid="armory-tab-parameters"
+									class="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-500 {inspectorTab === 'parameters'
+										? 'border-primary-500 text-primary-600 dark:text-primary-400'
+										: 'border-transparent text-dim-60 hover:text-surface-900 dark:hover:text-surface-50'}"
+									on:click={() => (inspectorTab = "parameters")}
+									on:keydown={onInspectorTabKeydown}
+								>
+									<ListFilter size={13} class="flex-none" />
+									<span class="truncate">Parameters</span>
+									<span
+										data-testid="armory-tab-parameters-count"
+										class="flex-none bg-amber-500/20 px-1 font-mono text-3xs tabular-nums text-amber-700 dark:text-amber-300"
+									>
+										{templateAnalysis.positions.length}
+									</span>
+								</button>
+								<button
+									bind:this={inspectorTabEls.run}
+									type="button"
+									role="tab"
+									id="armory-tab-run"
+									aria-selected={inspectorTab === "run"}
+									aria-controls="armory-panel-run"
+									data-testid="armory-tab-run"
+									class="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-500 {inspectorTab === 'run'
+										? 'border-primary-500 text-primary-600 dark:text-primary-400'
+										: 'border-transparent text-dim-60 hover:text-surface-900 dark:hover:text-surface-50'}"
+									on:click={() => (inspectorTab = "run")}
+									on:keydown={onInspectorTabKeydown}
+								>
+									<Sliders size={13} class="flex-none" />
+									<span class="truncate">Run & Wordlists</span>
+									{#if validationError}
+										<span
+											data-testid="armory-tab-run-error"
+											class="h-1.5 w-1.5 flex-none rounded-full bg-error-500"
+											title={validationError}
+											aria-label="Run configuration has a validation error"
+										></span>
+									{/if}
+								</button>
+							</div>
+							<button
+								type="button"
+								data-testid="armory-inspector-toggle"
+								class="flex flex-none items-center justify-center border-l border-surface-500/25 px-2 text-dim-65 hover:bg-surface-200/60 hover:text-surface-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-500 dark:hover:bg-surface-800 dark:hover:text-surface-50"
+								aria-expanded={true}
+								aria-label="Hide run settings"
+								title="Hide run settings"
+								on:click={() => (settingsOpen = false)}
+							>
+								<ChevronRight size={13} class="hidden lg:block" />
+								<ChevronDown size={13} class="lg:hidden" />
+							</button>
 						</div>
+						<div class="armory-run-body flex max-h-80 min-h-0 flex-col lg:max-h-none lg:flex-1">
+							<div
+								id="armory-panel-parameters"
+								role="tabpanel"
+								aria-labelledby="armory-tab-parameters"
+								class={inspectorTab === "parameters" ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+							>
+								<ParametersPanel
+									templateId={selectedTemplateId}
+									analysis={templateAnalysis}
+									onAdd={addParameters}
+									onToggle={toggleParameter}
+									onClear={clearParameters}
+									onHover={(ranges) => (highlightRanges = ranges)}
+									onConfigureRun={() => (inspectorTab = "run")}
+								/>
+							</div>
+							<div
+								id="armory-panel-run"
+								role="tabpanel"
+								aria-labelledby="armory-tab-run"
+								class={inspectorTab === "run" ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+							>
+								<RunSettings
+									bind:attackType
+									bind:useHTTPS
+									bind:selectedWordlists
+									bind:maxConcurrent
+									{launching}
+									{validating}
+									{validationError}
+									onLaunch={() => createRun(true)}
+									onDraft={() => createRun(false)}
+								/>
+							</div>
+						</div>
+					{:else}
+						<button
+							type="button"
+							data-testid="armory-inspector-toggle"
+							class="flex flex-none items-center gap-1.5 bg-surface-50 px-3 py-1.5 text-left text-xs font-bold hover:bg-surface-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-primary-500 dark:bg-surface-900 dark:hover:bg-surface-800 lg:h-full lg:flex-col lg:px-0 lg:py-2"
+							aria-expanded={false}
+							title="Show run settings"
+							on:click={() => (settingsOpen = true)}
+						>
+							<ChevronRight size={13} />
+							<span class="lg:[writing-mode:vertical-rl]">Run settings</span>
+						</button>
 					{/if}
 				</section>
 			</div>
