@@ -209,3 +209,20 @@ test("prettifying JSON twice equals once, with other quotes and comments too, an
     }
   }
 });
+
+test("leading BOM, surrogate pairs, U+FFFD, and lone surrogates round-trip losslessly across byte-backed formatters", () => {
+  const cases = [
+    ["json", '\ufeff{"emoji":"😀","rep":"\ufffd","lone":"\ud800x"}'],
+    ["xml", '\ufeff<a><b>😀</b><c>\ufffd\ud800</c></a>'],
+    ["html", '\ufeff<div><p>😀 \ufffd \ud800</p></div>'],
+    ["js", '\ufeffvar a="😀\ufffd\ud800";b=1;'],
+    ["css", '\ufeffa{content:"😀\ufffd\ud800";color:red}'],
+  ];
+  for (const [format, input] of cases) {
+    const out = prettify(input, format);
+    assert.ok(out.startsWith("\ufeff"), `${format} kept leading BOM`);
+    assert.ok(out.includes("😀"), `${format} kept surrogate pair`);
+    assert.ok(out.includes("\ufffd"), `${format} kept U+FFFD`);
+    assert.ok(out.includes("\ud800"), `${format} kept lone surrogate`);
+  }
+});

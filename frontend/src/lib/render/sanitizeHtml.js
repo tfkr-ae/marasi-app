@@ -18,8 +18,33 @@ const RESOURCE_ATTRS = new Set(["src", "srcset", "poster", "background", "ping"]
 // Navigation / action attributes that must not hold javascript:/vbscript:/file:.
 const NAV_URL_ATTRS = new Set(["href", "action", "formaction", "xlink:href", "data"]);
 
+function isWs(c) {
+  return c === 32 || (c >= 9 && c <= 13);
+}
+
+function isTagNameChar(c) {
+  return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 58 || c === 45;
+}
+
+function isTagNameStart(c) {
+  return (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
+}
+
+function matchesAsciiCI(text, at, lower) {
+  const len = lower.length;
+  if (at + len > text.length) return false;
+  for (let k = 0; k < len; k++) {
+    let c = text.charCodeAt(at + k);
+    if (c >= 65 && c <= 90) c += 32;
+    if (c !== lower.charCodeAt(k)) return false;
+  }
+  return true;
+}
+
 function decodeEntities(value) {
-  return String(value ?? "")
+  const s = String(value ?? "");
+  if (!s.includes("&")) return s;
+  return s
     .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => {
       const code = Number.parseInt(hex, 16);
       return Number.isFinite(code) ? String.fromCodePoint(Math.min(code, 0x10ffff)) : "";
@@ -34,8 +59,10 @@ function decodeEntities(value) {
 }
 
 function normalizedScheme(url) {
+  const raw = String(url ?? "");
+  if (!raw.includes(":") && !raw.includes("&")) return "";
   // Strip ASCII control chars and whitespace before scheme inspection (HTML URL parser behavior).
-  const cleaned = decodeEntities(url).replace(/[\u0000-\u0020]+/g, "").toLowerCase();
+  const cleaned = decodeEntities(raw).replace(/[\u0000-\u0020]+/g, "").toLowerCase();
   const match = /^([a-z][a-z0-9+.-]*):/.exec(cleaned);
   return match ? match[1] : "";
 }
@@ -67,19 +94,26 @@ function isExternalOrRelativeResource(url) {
 export function sanitizeCss(css) {
   let blockedResources = 0;
   let out = String(css ?? "");
+  if (!out.includes("@") && !out.includes("u") && !out.includes("U")) {
+    return { css: out, blockedResources: 0 };
+  }
 
   // Strip @import rules (terminated by ; or newline/EOF).
-  out = out.replace(/@import\b[^;]*(?:;|$)/gi, () => {
-    blockedResources += 1;
-    return "/* blocked css rule */";
-  });
+  if (out.includes("@")) {
+    out = out.replace(/@import\b[^;]*(?:;|$)/gi, () => {
+      blockedResources += 1;
+      return "/* blocked css rule */";
+    });
+  }
 
   // Neutralize url(...) unless it is a data: URI or empty/fragment (#id).
-  out = out.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s'"]*))\s*\)/gi, (match, dq, sq, bare) => {
-    if (!isExternalOrRelativeResource(dq ?? sq ?? bare)) return match;
-    blockedResources += 1;
-    return 'url("about:invalid")';
-  });
+  if (out.includes("(")) {
+    out = out.replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s'"]*))\s*\)/gi, (match, dq, sq, bare) => {
+      if (!isExternalOrRelativeResource(dq ?? sq ?? bare)) return match;
+      blockedResources += 1;
+      return 'url("about:invalid")';
+    });
+  }
 
   return { css: out, blockedResources };
 }
@@ -88,78 +122,119 @@ export function sanitizeCss(css) {
 // decode character references), so only double quotes need escaping when
 // re-serializing inside `"..."` to avoid double-escaping entities like &amp;.
 function escapeAttr(value) {
-  return String(value ?? "").replace(/"/g, "&quot;");
+  return value.includes('"') ? value.replace(/"/g, "&quot;") : value;
 }
 
-// Parse attributes from the raw attribute substring of an opening tag.
-function parseAttrs(raw) {
+// Parse attributes directly from `input[from..end)` without slicing `raw` or running per-char regexes.
+function parseAttrsIn(input, from, end) {
   const attrs = [];
-  let i = 0;
-  const len = raw.length;
-  while (i < len) {
-    while (i < len && /[\s/]/.test(raw[i])) i++;
-    if (i >= len) break;
+  let i = from;
+  let allDoubleQuotedClean = true;
+  while (i < end) {
+    while (i < end) {
+      const c = input.charCodeAt(i);
+      if (isWs(c) || c === 47) i++;
+      else break;
+    }
+    if (i >= end) break;
     const nameStart = i;
-    while (i < len && !/[\s=/>]/.test(raw[i])) i++;
-    const name = raw.slice(nameStart, i);
-    if (!name) {
+    while (i < end) {
+      const c = input.charCodeAt(i);
+      if (isWs(c) || c === 61 || c === 47 || c === 62) break;
+      i++;
+    }
+    if (i === nameStart) {
       i++;
       continue;
     }
-    while (i < len && /\s/.test(raw[i])) i++;
+    const name = input.slice(nameStart, i);
+    while (i < end && isWs(input.charCodeAt(i))) i++;
     let hasValue = false;
     let value = "";
-    if (i < len && raw[i] === "=") {
+    if (i < end && input.charCodeAt(i) === 61) { // '='
       hasValue = true;
       i++;
-      while (i < len && /\s/.test(raw[i])) i++;
-      if (i < len && (raw[i] === '"' || raw[i] === "'")) {
-        const quote = raw[i++];
+      while (i < end && isWs(input.charCodeAt(i))) i++;
+      if (i < end && (input.charCodeAt(i) === 34 || input.charCodeAt(i) === 39)) {
+        const q = input.charCodeAt(i++);
+        if (q !== 34) allDoubleQuotedClean = false;
         const valStart = i;
-        while (i < len && raw[i] !== quote) i++;
-        value = raw.slice(valStart, i);
-        if (i < len && raw[i] === quote) i++;
+        while (i < end && input.charCodeAt(i) !== q) i++;
+        value = input.slice(valStart, i);
+        if (i < end && input.charCodeAt(i) === q) i++;
       } else {
+        allDoubleQuotedClean = false;
         const valStart = i;
-        while (i < len && !/[\s>]/.test(raw[i])) i++;
-        value = raw.slice(valStart, i);
+        while (i < end) {
+          const c = input.charCodeAt(i);
+          if (isWs(c) || c === 62) break;
+          i++;
+        }
+        value = input.slice(valStart, i);
       }
     }
     attrs.push({ name, lower: name.toLowerCase(), hasValue, value });
   }
+  attrs.cleanVerbatim = allDoubleQuotedClean;
   return attrs;
 }
 
 // Find the end `>` of a tag starting at `<` (respecting quoted attribute values).
 function findTagEnd(html, start) {
-  let quote = "";
-  for (let i = start + 1; i < html.length; i++) {
-    const ch = html[i];
-    if (quote) {
-      if (ch === quote) quote = "";
-      continue;
+  const n = html.length;
+  for (let i = start + 1; i < n; i++) {
+    const c = html.charCodeAt(i);
+    if (c === 62) return i;
+    if (c === 34 || c === 39) {
+      const q = c;
+      i++;
+      const fast = i + 64 < n ? i + 64 : n;
+      while (i < fast && html.charCodeAt(i) !== q) i++;
+      if (i === fast && i < n) {
+        i = html.indexOf(q === 34 ? '"' : "'", i);
+        if (i < 0) return -1;
+      } else if (i >= n) {
+        return -1;
+      }
     }
-    if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === ">") return i;
   }
   return -1;
 }
 
-// Find matching closing tag `</tagName ...>` case-insensitively.
+// Find matching closing tag `</tagName ...>` case-insensitively without compiling a RegExp.
 function findCloseTag(html, from, tagName) {
-  const re = new RegExp(`</${tagName}\\b[^>]*>`, "gi");
-  re.lastIndex = from;
-  const match = re.exec(html);
-  return match ? { start: match.index, end: match.index + match[0].length } : null;
+  const n = html.length;
+  const len = tagName.length;
+  let p = from;
+  while (p < n) {
+    const idx = html.indexOf("</", p);
+    if (idx < 0) return null;
+    const afterName = idx + 2 + len;
+    if (afterName <= n && matchesAsciiCI(html, idx + 2, tagName)) {
+      const next = afterName < n ? html.charCodeAt(afterName) : 62;
+      // `\b`: next char must not be ASCII word char [A-Za-z0-9_].
+      const isWord =
+        (next >= 97 && next <= 122) || (next >= 65 && next <= 90) || (next >= 48 && next <= 57) || next === 95;
+      if (!isWord) {
+        const gt = html.indexOf(">", afterName);
+        if (gt < 0) return null;
+        return { start: idx, end: gt + 1 };
+      }
+    }
+    p = idx + 2;
+  }
+  return null;
 }
 
 function serializeTag(name, attrs, selfClosing) {
-  const parts = [name];
-  for (const attr of attrs) {
-    if (attr.hasValue) parts.push(`${attr.name}="${escapeAttr(attr.value)}"`);
-    else parts.push(attr.name);
+  if (attrs.length === 0) return selfClosing ? `<${name} />` : `<${name}>`;
+  let s = `<${name}`;
+  for (let i = 0; i < attrs.length; i++) {
+    const attr = attrs[i];
+    if (attr.hasValue) s += ` ${attr.name}="${escapeAttr(attr.value)}"`;
+    else s += ` ${attr.name}`;
   }
-  return `<${parts.join(" ")}${selfClosing ? " /" : ""}>`;
+  return selfClosing ? `${s} />` : `${s}>`;
 }
 
 function injectCspHead(html) {
@@ -254,110 +329,130 @@ function hardenWithDomParser(html) {
  */
 export function prepareOfflineHtml(html) {
   const input = String(html ?? "");
+  const n = input.length;
   let blockedScripts = 0;
   let blockedResources = 0;
-  let out = "";
+  const out = [];
+  let copied = 0;
   let i = 0;
 
-  while (i < input.length) {
-    const lt = input.indexOf("<", i);
-    if (lt < 0) {
-      out += input.slice(i);
-      break;
-    }
-    if (lt > i) out += input.slice(i, lt);
+  while (i < n) {
+    let lt = i;
+    const fast = lt + 48 < n ? lt + 48 : n;
+    while (lt < fast && input.charCodeAt(lt) !== 60) lt++;
+    if (lt === fast && lt < n) lt = input.indexOf("<", lt);
+    if (lt < 0 || lt >= n) break;
+
+    const c1 = lt + 1 < n ? input.charCodeAt(lt + 1) : 0;
 
     // HTML comments
-    if (input.startsWith("<!--", lt)) {
+    if (c1 === 33 && lt + 3 < n && input.charCodeAt(lt + 2) === 45 && input.charCodeAt(lt + 3) === 45) {
       const end = input.indexOf("-->", lt + 4);
-      if (end < 0) {
-        out += input.slice(lt);
-        break;
-      }
-      out += input.slice(lt, end + 3);
+      if (end < 0) break;
       i = end + 3;
       continue;
     }
 
     // Doctype / declarations / processing instructions
-    if (input[lt + 1] === "!" || input[lt + 1] === "?") {
+    if (c1 === 33 || c1 === 63) {
       const gt = input.indexOf(">", lt + 2);
-      if (gt < 0) {
-        out += input.slice(lt);
-        break;
-      }
-      out += input.slice(lt, gt + 1);
+      if (gt < 0) break;
       i = gt + 1;
       continue;
     }
 
     const gt = findTagEnd(input, lt);
-    if (gt < 0) {
-      out += input.slice(lt);
-      break;
-    }
+    if (gt < 0) break;
 
-    const rawTag = input.slice(lt + 1, gt);
-    const trimmedTag = rawTag.trim();
-    if (!trimmedTag) {
-      out += input.slice(lt, gt + 1);
+    // Trim whitespace inside `< ... >` without allocating substrings.
+    let tStart = lt + 1;
+    let tEnd = gt;
+    while (tStart < tEnd && isWs(input.charCodeAt(tStart))) tStart++;
+    while (tEnd > tStart && isWs(input.charCodeAt(tEnd - 1))) tEnd--;
+    if (tStart >= tEnd) {
       i = gt + 1;
       continue;
     }
 
-    // Closing tag
-    if (trimmedTag.startsWith("/")) {
-      const closeName = trimmedTag.slice(1).trim().split(/\s+/)[0]?.toLowerCase() ?? "";
-      if (!STRIP_CONTAINER_TAGS.has(closeName) && !STRIP_VOID_OR_SELF_TAGS.has(closeName)) {
-        out += input.slice(lt, gt + 1);
+    // Closing tag `</name>`
+    if (input.charCodeAt(tStart) === 47) {
+      let cs = tStart + 1;
+      while (cs < tEnd && isWs(input.charCodeAt(cs))) cs++;
+      let ce = cs;
+      while (ce < tEnd && !isWs(input.charCodeAt(ce))) ce++;
+      const closeName = input.slice(cs, ce).toLowerCase();
+      if (STRIP_CONTAINER_TAGS.has(closeName) || STRIP_VOID_OR_SELF_TAGS.has(closeName)) {
+        if (lt > copied) out.push(input.slice(copied, lt));
+        copied = gt + 1;
       }
       i = gt + 1;
       continue;
     }
 
-    const nameMatch = /^([a-zA-Z][a-zA-Z0-9:-]*)/.exec(trimmedTag);
-    if (!nameMatch) {
-      out += "<";
+    if (!isTagNameStart(input.charCodeAt(tStart))) {
       i = lt + 1;
       continue;
     }
 
-    const tagName = nameMatch[1];
+    let nameEnd = tStart + 1;
+    while (nameEnd < tEnd && isTagNameChar(input.charCodeAt(nameEnd))) nameEnd++;
+    const tagName = input.slice(tStart, nameEnd);
     const lower = tagName.toLowerCase();
-    const selfClosing = /\/\s*$/.test(trimmedTag);
-    const rawAttrs = trimmedTag.slice(tagName.length, selfClosing ? trimmedTag.lastIndexOf("/") : undefined);
-    const attrs = parseAttrs(rawAttrs);
+    const selfClosing = tEnd > nameEnd && input.charCodeAt(tEnd - 1) === 47;
+    const attrEnd = selfClosing ? tEnd - 1 : tEnd;
 
     // Strip container active tags (script, iframe, object, applet, frameset)
     if (STRIP_CONTAINER_TAGS.has(lower)) {
       blockedScripts += 1;
+      if (lt > copied) out.push(input.slice(copied, lt));
       if (selfClosing) {
         i = gt + 1;
       } else {
         const close = findCloseTag(input, gt + 1, lower);
-        i = close ? close.end : input.length;
+        i = close ? close.end : n;
       }
+      copied = i;
       continue;
     }
 
     // Strip void/self active tags (embed, frame, base)
     if (STRIP_VOID_OR_SELF_TAGS.has(lower)) {
       if (lower !== "base") blockedScripts += 1;
+      if (lt > copied) out.push(input.slice(copied, lt));
+      i = gt + 1;
+      copied = i;
+      continue;
+    }
+
+    // Fast path for attribute-free non-style tags (e.g. `<h2>`, `<p>`, `<b>`, `<ul>`, `<li>`, `<div>`):
+    // keep original span verbatim with zero allocation.
+    let attrStart = nameEnd;
+    while (attrStart < attrEnd && isWs(input.charCodeAt(attrStart))) attrStart++;
+    if (attrStart >= attrEnd && lower !== "style") {
       i = gt + 1;
       continue;
     }
 
+    const attrs = attrStart < attrEnd ? parseAttrsIn(input, attrStart, attrEnd) : [];
+
     // Strip <meta http-equiv="refresh" | "content-security-policy" | "set-cookie">
     if (lower === "meta") {
-      const equiv = attrs.find((a) => a.lower === "http-equiv")?.value.trim().toLowerCase() ?? "";
-      if (equiv === "refresh") {
-        blockedScripts += 1;
-        i = gt + 1;
-        continue;
-      }
-      if (equiv === "content-security-policy" || equiv === "set-cookie") {
-        i = gt + 1;
-        continue;
+      const equivAttr = attrs.find((a) => a.lower === "http-equiv");
+      if (equivAttr) {
+        const equiv = equivAttr.value.trim().toLowerCase();
+        if (equiv === "refresh") {
+          blockedScripts += 1;
+          if (lt > copied) out.push(input.slice(copied, lt));
+          i = gt + 1;
+          copied = i;
+          continue;
+        }
+        if (equiv === "content-security-policy" || equiv === "set-cookie") {
+          if (lt > copied) out.push(input.slice(copied, lt));
+          i = gt + 1;
+          copied = i;
+          continue;
+        }
       }
     }
 
@@ -366,44 +461,55 @@ export function prepareOfflineHtml(html) {
       const hrefAttr = attrs.find((a) => a.lower === "href");
       if (hrefAttr && isExternalOrRelativeResource(hrefAttr.value)) {
         blockedResources += 1;
+        if (lt > copied) out.push(input.slice(copied, lt));
         i = gt + 1;
+        copied = i;
         continue;
       }
     }
 
     // Sanitize attributes on kept tags
+    let modified = !attrs.cleanVerbatim;
     const keptAttrs = [];
-    for (const attr of attrs) {
-      if (attr.lower.startsWith("on")) {
+    for (let a = 0; a < attrs.length; a++) {
+      const attr = attrs[a];
+      const al = attr.lower;
+      if (al.charCodeAt(0) === 111 && al.charCodeAt(1) === 110) { // startsWith("on")
         blockedScripts += 1;
+        modified = true;
         continue;
       }
-      if (RESOURCE_ATTRS.has(attr.lower)) {
+      if (RESOURCE_ATTRS.has(al)) {
         if (isDangerousScheme(attr.value)) {
           blockedScripts += 1;
+          modified = true;
           continue;
         }
         if (isExternalOrRelativeResource(attr.value)) {
           blockedResources += 1;
+          modified = true;
           continue;
         }
       }
-      if (NAV_URL_ATTRS.has(attr.lower)) {
+      if (NAV_URL_ATTRS.has(al)) {
         if (isDangerousScheme(attr.value)) {
           blockedScripts += 1;
+          modified = true;
           continue;
         }
-        // Strip non-fragment navigation targets so clicking links or actions inside
-        // <iframe sandbox="" srcdoc> cannot navigate the frame or send requests.
         if (lower !== "link" && !isInDocumentFragment(attr.value)) {
+          modified = true;
           continue;
         }
       }
-      if (attr.lower === "style") {
+      if (al === "style") {
         const cleaned = sanitizeCss(attr.value);
         blockedResources += cleaned.blockedResources;
-        keptAttrs.push({ ...attr, value: cleaned.css });
-        continue;
+        if (cleaned.css !== attr.value) {
+          modified = true;
+          keptAttrs.push({ ...attr, value: cleaned.css });
+          continue;
+        }
       }
       keptAttrs.push(attr);
     }
@@ -411,19 +517,36 @@ export function prepareOfflineHtml(html) {
     // Handle <style>...</style>
     if (lower === "style" && !selfClosing) {
       const close = findCloseTag(input, gt + 1, "style");
-      const cssBody = close ? input.slice(gt + 1, close.start) : input.slice(gt + 1);
+      const cssEnd = close ? close.start : n;
+      const cssBody = input.slice(gt + 1, cssEnd);
       const cleaned = sanitizeCss(cssBody);
       blockedResources += cleaned.blockedResources;
-      out += `${serializeTag(tagName, keptAttrs, false)}${cleaned.css}</style>`;
-      i = close ? close.end : input.length;
+      if (modified || cleaned.css !== cssBody || !close) {
+        if (lt > copied) out.push(input.slice(copied, lt));
+        out.push(serializeTag(tagName, keptAttrs, false), cleaned.css, "</style>");
+        copied = close ? close.end : n;
+      }
+      i = close ? close.end : n;
       continue;
     }
 
-    out += serializeTag(tagName, keptAttrs, selfClosing);
+    if (modified) {
+      if (lt > copied) out.push(input.slice(copied, lt));
+      out.push(serializeTag(tagName, keptAttrs, selfClosing));
+      copied = gt + 1;
+    }
     i = gt + 1;
   }
 
-  const withCsp = injectCspHead(out);
+  let body;
+  if (copied === 0) {
+    body = input;
+  } else {
+    if (copied < n) out.push(input.slice(copied));
+    body = out.join("");
+  }
+
+  const withCsp = injectCspHead(body);
   const srcdoc = hardenWithDomParser(withCsp);
   return { srcdoc, blockedScripts, blockedResources };
 }

@@ -12,30 +12,97 @@ const SEEN = /^[\p{L}\p{N}\p{M}\p{P}\p{S}]$/u;
 const HIDDEN = /^[\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}]$/u;
 const KEPT = new Set([...'<>&"\\'].map((char) => char.charCodeAt(0)).concat(0xfffd)); // U+FFFD: a character that was lost.
 
+const HEX = new Int8Array(128).fill(-1);
+for (let i = 0; i < 10; i++) HEX[48 + i] = i;
+for (let i = 0; i < 6; i++) HEX[65 + i] = HEX[97 + i] = 10 + i;
+
+function hex4(text, at) {
+  const c0 = text.charCodeAt(at);
+  const c1 = text.charCodeAt(at + 1);
+  const c2 = text.charCodeAt(at + 2);
+  const c3 = text.charCodeAt(at + 3);
+  if ((c0 | c1 | c2 | c3) >= 128) return -1;
+  const h0 = HEX[c0];
+  const h1 = HEX[c1];
+  const h2 = HEX[c2];
+  const h3 = HEX[c3];
+  if ((h0 | h1 | h2 | h3) < 0) return -1;
+  return (h0 << 12) | (h1 << 8) | (h2 << 4) | h3;
+}
+
+const SHOWN_CACHE = new Map();
+
 /** The character with this code point when it can be shown in its escape's place, else null. */
 function shown(code) {
   if (code <= 0x20 || code > 0x10ffff || KEPT.has(code)) return null;
+  let cached = SHOWN_CACHE.get(code);
+  if (cached !== undefined) return cached;
   const char = String.fromCodePoint(code);
-  return SEEN.test(char) && !HIDDEN.test(char) ? char : null;
+  cached = SEEN.test(char) && !HIDDEN.test(char) ? char : null;
+  if (SHOWN_CACHE.size < 4096) SHOWN_CACHE.set(code, cached);
+  return cached;
 }
-
-// Any escape, so that the backslash of "\\u0627" is read with its own pair.
-const ESCAPE = /\\(?:u([dD][89abAB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|[^])/g;
 
 /** `text`, a JSON body, with the escapes of characters that can be shown written out. */
 export function showJsonEscapes(text) {
   if (!text.includes("\\u") && !text.includes("\\/")) return text;
-  const known = new Map(); // A body uses few different characters.
-  return text.replace(ESCAPE, (escape, high, low, unit, at) => {
-    if (escape === "\\/" || unit === "002f" || unit === "002F") return text[at - 1] === "<" ? escape : "/";
-    if (!high && !unit) return escape;
-    let char = known.get(escape);
-    if (char === undefined) {
-      const code = high ? 0x10000 + ((parseInt(high, 16) - 0xd800) << 10) + parseInt(low, 16) - 0xdc00 : parseInt(unit, 16);
-      known.set(escape, (char = shown(code) ?? escape));
+  const len = text.length;
+  const out = [];
+  let copied = 0;
+  let i = 0;
+  while (i < len) {
+    const slash = text.indexOf("\\", i);
+    if (slash < 0 || slash + 1 >= len) break;
+    const next = text.charCodeAt(slash + 1);
+    if (next === 47) {
+      // `\/`
+      if (slash === 0 || text.charCodeAt(slash - 1) !== 60) {
+        out.push(text.slice(copied, slash), "/");
+        copied = slash + 2;
+      }
+      i = slash + 2;
+    } else if (next === 117 && slash + 5 < len) {
+      // `\uXXXX`
+      const unit = hex4(text, slash + 2);
+      if (unit < 0) {
+        i = slash + 2;
+        continue;
+      }
+      if (unit === 0x002f) {
+        if (slash === 0 || text.charCodeAt(slash - 1) !== 60) {
+          out.push(text.slice(copied, slash), "/");
+          copied = slash + 6;
+        }
+        i = slash + 6;
+        continue;
+      }
+      if (unit >= 0xd800 && unit <= 0xdbff && slash + 11 < len && text.charCodeAt(slash + 6) === 92 && text.charCodeAt(slash + 7) === 117) {
+        const low = hex4(text, slash + 8);
+        if (low >= 0xdc00 && low <= 0xdfff) {
+          const code = 0x10000 + ((unit - 0xd800) << 10) + (low - 0xdc00);
+          const char = shown(code);
+          if (char !== null) {
+            out.push(text.slice(copied, slash), char);
+            copied = slash + 12;
+          }
+          i = slash + 12;
+          continue;
+        }
+      }
+      const char = shown(unit);
+      if (char !== null) {
+        out.push(text.slice(copied, slash), char);
+        copied = slash + 6;
+      }
+      i = slash + 6;
+    } else {
+      // Skip escaped char (`\\`, `\"`, `\n`, etc.) so `\\u0627` stays intact.
+      i = slash + 2;
     }
-    return char;
-  });
+  }
+  if (!copied) return text;
+  out.push(text.slice(copied));
+  return out.join("");
 }
 
 // A character reference, or a part of XML that has none.
@@ -63,7 +130,7 @@ const OTHER_RULES = new Set(["svg", "math", "select"]); // in which those are re
 
 /** `text`, an HTML body, with its references to characters that can be shown written out. */
 export function showHtmlReferences(text) {
-  if (!/&(?:#|[a-z])/i.test(text)) return text;
+  if (!text.includes("&") || !/&(?:#|[a-z])/i.test(text)) return text;
   const out = [];
   let copied = 0;
   // Writes out the references between two places.

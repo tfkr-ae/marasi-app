@@ -22,7 +22,9 @@ export async function textInSlices(string, { size = SLICE, signal } = {}) {
     // A slice ends after a "\n", so no "\r\n" is cut in two.
     const newline = string.indexOf("\n", from + size - 1);
     const to = newline < 0 ? string.length : newline + 1;
-    text = text.append(Text.of(string.slice(from, to).split(/\r\n?|\n/)));
+    const chunk = string.slice(from, to);
+    const lines = chunk.includes("\r") ? chunk.split(/\r\n?|\n/) : chunk.split("\n");
+    text = text.append(Text.of(lines));
     from = to;
     if (from < string.length) await nextTask();
   }

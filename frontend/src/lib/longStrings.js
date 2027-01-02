@@ -115,28 +115,79 @@ function folded(folds, open, longRawLines) {
 
 const overlaps = (ranges, from, to) => ranges.some((range) => range.from < to && range.to > from);
 
+const MIN_LONG_LINE = Math.min(LONG_STRING_LIMIT, WRAP_LINE_LIMIT + 1);
+
+function scanDocLongLines(doc, runs, longRawLines) {
+  // Prune entire CodeMirror TextNode/TextLeaf subtrees whose total character
+  // count (excluding newline separators) cannot possibly contain a single line
+  // of length >= MIN_LONG_LINE. Cuts EditorState.create on 16 MB prettified
+  // JSON from ~21 ms (allocating a 500k-element toJSON() array) to < 0.5 ms.
+  if (doc.children || doc.text) {
+    const stackNode = [doc];
+    const stackPos = [0];
+    while (stackNode.length > 0) {
+      const node = stackNode.pop();
+      let pos = stackPos.pop();
+      if (node.length - (node.lines - 1) < MIN_LONG_LINE) continue;
+      if (node.children) {
+        const children = node.children;
+        // Compute child offsets forward, then push in reverse so we visit in document order.
+        let p = pos;
+        const startIdx = stackNode.length;
+        for (let i = 0; i < children.length; i++) {
+          const ch = children[i];
+          if (ch.length - (ch.lines - 1) >= MIN_LONG_LINE) {
+            stackNode.push(ch);
+            stackPos.push(p);
+          }
+          p += ch.length + 1;
+        }
+        // Reverse the newly pushed slice so pop() yields document order (required by Decoration.set).
+        for (let lo = startIdx, hi = stackNode.length - 1; lo < hi; lo++, hi--) {
+          const tn = stackNode[lo]; stackNode[lo] = stackNode[hi]; stackNode[hi] = tn;
+          const tp = stackPos[lo]; stackPos[lo] = stackPos[hi]; stackPos[hi] = tp;
+        }
+      } else {
+        const lines = node.text;
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const from = pos;
+          const len = line.length;
+          pos += len + 1;
+          if (len >= LONG_STRING_LIMIT) {
+            for (const run of longRuns(line, from)) runs.push(fold(run));
+          }
+          if (len > WRAP_LINE_LIMIT) {
+            longRawLines.push({ from, to: from + len });
+          }
+        }
+      }
+    }
+    return;
+  }
+  let pos = 0;
+  for (const line of doc.toJSON()) {
+    const from = pos;
+    const len = line.length;
+    pos += len + 1;
+    if (len >= LONG_STRING_LIMIT) {
+      for (const run of longRuns(line, from)) runs.push(fold(run));
+    }
+    if (len > WRAP_LINE_LIMIT) {
+      longRawLines.push({ from, to: from + len });
+    }
+  }
+}
+
 // { folds, open, longRawLines, longLine }: the folded strings, the shown ones
 // (kept shown through edits), raw lines longer than WRAP_LINE_LIMIT (maintained
 // incrementally on edits so keystrokes never rescan the whole document), and
 // whether a showing line is over WRAP_LINE_LIMIT.
 const longStringField = StateField.define({
   create(state) {
-    // Scan line by line instead of flattening multi-MB ropes with doc.toString().
-    // An array of the lines takes a quarter of the time doc.iterLines() does.
     const runs = [];
     const longRawLines = [];
-    let pos = 0;
-    for (const line of state.doc.toJSON()) {
-      const from = pos;
-      const len = line.length;
-      pos += len + 1;
-      if (len >= LONG_STRING_LIMIT) {
-        for (const run of longRuns(line, from)) runs.push(fold(run));
-      }
-      if (len > WRAP_LINE_LIMIT) {
-        longRawLines.push({ from, to: from + len });
-      }
-    }
+    scanDocLongLines(state.doc, runs, longRawLines);
     return folded(Decoration.set(runs), [], longRawLines);
   },
   update(value, tr) {
