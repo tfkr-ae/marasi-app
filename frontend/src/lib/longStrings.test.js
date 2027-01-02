@@ -136,3 +136,14 @@ test("longRuns reads a long line of almost-long runs once, not once per characte
   const ms = cpuMs(() => assert.deepEqual(longRuns(line), []));
   assert.ok(ms < 500, `${Math.round(ms)} ms`);
 });
+
+test("multi-leaf documents fold long runs embedded deep between thousands of short lines", () => {
+  const before = Array.from({ length: 1200 }, (_, i) => `line-${i}`).join("\n");
+  const mid = "X".repeat(LONG_STRING_LIMIT + 50);
+  const after = Array.from({ length: 1200 }, (_, i) => `tail-${i}`).join("\n");
+  const doc = `${before}\n"${mid}"\n${after}`;
+  const state = editor(doc, auto);
+  const start = before.length + 2;
+  assert.deepEqual(foldedLongStrings(state), [{ from: start, to: start + mid.length }]);
+  assert.equal(wraps(state), true);
+});

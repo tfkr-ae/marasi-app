@@ -16,8 +16,22 @@ const BREAKS = Array.from({ length: MAX_INDENT + 1 }, (_, depth) => `\n${INDENT.
 /** A line break and the indentation of what follows it. */
 export const lineBreak = (depth) => BREAKS[depth < MAX_INDENT ? depth : MAX_INDENT];
 
+/** How many line breaks a run of whitespace in `text[from..to)` has. */
+export function countBreaksIn(text, from, to) {
+  let count = 0;
+  for (let i = from; i < to; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 10) count++;
+    else if (c === 13) {
+      count++;
+      if (i + 1 < to && text.charCodeAt(i + 1) === 10) i++;
+    }
+  }
+  return count;
+}
+
 /** How many line breaks a run of whitespace has. */
-export const countBreaks = (space) => space.match(/\r\n?|\n/g)?.length ?? 0;
+export const countBreaks = (space) => countBreaksIn(space, 0, space.length);
 
 /** Where the first `mark` from `i` ends; the end of the text when there is none. */
 export function past(text, mark, i) {

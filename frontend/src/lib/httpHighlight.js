@@ -65,7 +65,7 @@ export function messageBody(text) {
   const body = headParser.parse(text).topNode.getChild("Body");
   if (!body) return { from: text.length, format: null };
   const { from } = body;
-  if (inChunks(text.slice(0, from), text.slice(from))) return { from, format: null, chunked: true };
+  if (inChunks(text.slice(0, from), text, from)) return { from, format: null, chunked: true };
   const { contentType } = body.tree.prop(bodyMetaProp);
   if (parseMediaType(contentType).startsWith("multipart/")) return { from, format: null };
   const bodyPreview = text.slice(from, from + BODY_PREVIEW_BYTES);

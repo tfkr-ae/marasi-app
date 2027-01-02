@@ -15,8 +15,12 @@ const LAST_CHUNK_ROOM = 4096;
  * start as a size does (`a` alone on the first line of a style sheet), and
  * counts as chunked too, since a size may be wrong on purpose.
  */
-export const inChunks = (head, body) =>
-  TRANSFER_ENCODING.test(head) && (CHUNK_SIZE.test(body.slice(0, LAST_CHUNK_ROOM)) || LAST_CHUNK.test(body.slice(-LAST_CHUNK_ROOM)));
+export const inChunks = (head, body, from = 0) => {
+  if (!TRANSFER_ENCODING.test(head)) return false;
+  const end = body.length;
+  const tailStart = end - LAST_CHUNK_ROOM > from ? end - LAST_CHUNK_ROOM : from;
+  return CHUNK_SIZE.test(body.slice(from, from + LAST_CHUNK_ROOM)) || LAST_CHUNK.test(body.slice(tailStart));
+};
 
 // What starts a body that is more than its format: a length on a line of its
 // own, in decimal or as a chunk's, a multipart boundary, and what keeps JSON from running as a script,

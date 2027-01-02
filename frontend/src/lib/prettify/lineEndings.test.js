@@ -148,3 +148,11 @@ test("a changed ending stays through later typing, and undo takes back each in t
   assert.equal(textIn(state), HTTP.replace("\r\n", "\n"));
   assert.equal(textIn(step(state, undo)), HTTP);
 });
+
+test("large (>64 KB) mixed CRLF, LF and CR texts preserve every ending across 4-byte scan boundaries", () => {
+  const chunk = "aaa\r\nbb\nc\rdddd\r\neee\n";
+  const text = chunk.repeat(4000); // > 80 KB, with CRLF straddling every alignment modulo 4
+  const state = open(text, false);
+  assert.equal(textIn(state), text);
+  assert.equal(endingsOf(text, state.doc.lines).length, 4000 * 5);
+});

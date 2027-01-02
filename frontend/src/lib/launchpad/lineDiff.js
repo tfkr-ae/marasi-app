@@ -28,20 +28,59 @@ const BREAK_NEAR = 50;
  *   counts once.
  */
 export function lineDiff(a, b) {
+  if (a === b) return { changes: [], precise: true, coarse: false, changedLines: 0 };
+
+  // Trim identical leading and trailing whole lines in a single fast scan
+  // before splitting or hashing lines into a Map.
+  const aLen = a.length;
+  const bLen = b.length;
+  const minLen = aLen < bLen ? aLen : bLen;
+  let pre = 0;
+  let preLineEnd = 0;
+  while (pre < minLen && a.charCodeAt(pre) === b.charCodeAt(pre)) {
+    if (a.charCodeAt(pre) === 10) preLineEnd = pre + 1;
+    pre++;
+  }
+  // If one string is an exact prefix of the other right at a newline boundary,
+  // advance preLineEnd only when the longer string has '\n' next.
+  let sufA = aLen;
+  let sufB = bLen;
+  let sufLineStartA = aLen;
+  let sufLineStartB = bLen;
+  while (sufA > preLineEnd && sufB > preLineEnd && a.charCodeAt(sufA - 1) === b.charCodeAt(sufB - 1)) {
+    sufA--;
+    sufB--;
+    if (a.charCodeAt(sufA) === 10) {
+      sufLineStartA = sufA + 1;
+      sufLineStartB = sufB + 1;
+    }
+  }
+  // Keep full-line boundaries on both sides (including trailing newline before suffix).
+  // If the entire remaining middle matches at a boundary, include one surrounding line
+  // only when needed so end-of-file newline handling matches readLines identically.
+  const baseA = preLineEnd;
+  const baseB = preLineEnd;
+  const hasSuffix = sufLineStartA < aLen && sufLineStartB < bLen && sufLineStartA > baseA && sufLineStartB > baseB;
+  const midA = hasSuffix ? a.slice(baseA, sufLineStartA - 1) : a.slice(baseA);
+  const midB = hasSuffix ? b.slice(baseB, sufLineStartB - 1) : b.slice(baseB);
+
   const ids = new Map();
-  const [linesA, startsA] = readLines(a, ids);
-  const [linesB, startsB] = readLines(b, ids);
+  const [linesA, startsA] = readLines(midA, ids);
+  const [linesB, startsB] = readLines(midB, ids);
   const { hunks, precise } = matchLines(linesA, linesB, ids.size, (i) => startsA[i + 1] - startsA[i] - 1);
 
   const stretches = [];
   let count = 0;
   let changedLines = 0;
   for (const [a0, a1, b0, b1, whole] of hunks) {
-    let [fromA, toA, fromB, toB] = [startsA[a0], startsA[a1], startsB[b0], startsB[b1]];
+    let fromA = startsA[a0];
+    let toA = startsA[a1];
+    let fromB = startsB[b0];
+    let toB = startsB[b1];
     changedLines += Math.max(a1 - a0, b1 - b0);
-    // readLines counts a "\n" after the last line, which isn't there. Lines
-    // added or removed at the end take the one before them instead.
-    if (a1 === linesA.length && b1 === linesB.length) {
+    // readLines counts a "\n" after the last line, which isn't there in midA/midB.
+    // When there is a trimmed suffix, the "\n" after the last middle line IS present in `a`/`b`!
+    if (!hasSuffix && a1 === linesA.length && b1 === linesB.length) {
       toA--;
       toB--;
       if (fromA > toA || fromB > toB) {
@@ -49,13 +88,17 @@ export function lineDiff(a, b) {
         fromB--;
       }
     }
+    const absFromA = baseA + fromA;
+    const absToA = baseA + toA;
+    const absFromB = baseB + fromB;
+    const absToB = baseB + toB;
     const found = whole
-      ? [{ fromA, toA, fromB, toB }]
-      : diff(a.slice(fromA, toA), b.slice(fromB, toB), { scanLimit: SCAN_LIMIT }).map((change) => ({
-          fromA: fromA + change.fromA,
-          toA: fromA + change.toA,
-          fromB: fromB + change.fromB,
-          toB: fromB + change.toB,
+      ? [{ fromA: absFromA, toA: absToA, fromB: absFromB, toB: absToB }]
+      : diff(a.slice(absFromA, absToA), b.slice(absFromB, absToB), { scanLimit: SCAN_LIMIT }).map((change) => ({
+          fromA: absFromA + change.fromA,
+          toA: absFromA + change.toA,
+          fromB: absFromB + change.fromB,
+          toB: absFromB + change.toB,
         }));
     stretches.push(found);
     count += found.length;
@@ -92,18 +135,28 @@ function matchLines(a, b, size, lengthOf) {
   const placeB = new Int32Array(size);
 
   // The lines that occur once on each side of the range, as far as they come
-  // in the same order (patience diff): pairs of places, or [] for none.
+  // in the same order (patience diff): flat Int32Arrays of pairs (zero per-pair array allocs).
   function anchors(a0, a1, b0, b1) {
     for (let i = a0; i < a1; i++) countA[a[i]]++;
     for (let j = b0; j < b1; j++) {
       countB[b[j]]++;
       placeB[b[j]] = j;
     }
-    const pairs = [];
-    for (let i = a0; i < a1; i++) if (countA[a[i]] === 1 && countB[a[i]] === 1) pairs.push([i, placeB[a[i]]]);
+    const maxPairs = Math.min(a1 - a0, b1 - b0);
+    const pairA = new Int32Array(maxPairs);
+    const pairB = new Int32Array(maxPairs);
+    let nPairs = 0;
+    for (let i = a0; i < a1; i++) {
+      const v = a[i];
+      if (countA[v] === 1 && countB[v] === 1) {
+        pairA[nPairs] = i;
+        pairB[nPairs] = placeB[v];
+        nPairs++;
+      }
+    }
     for (let i = a0; i < a1; i++) countA[a[i]] = 0;
     for (let j = b0; j < b1; j++) countB[b[j]] = 0;
-    return longestRising(pairs);
+    return longestRisingFlat(pairA, pairB, nPairs);
   }
 
   function match(a0, a1, b0, b1) {
@@ -114,7 +167,9 @@ function matchLines(a, b, size, lengthOf) {
 
     const matched = anchors(a0, a1, b0, b1);
     if (matched.length) {
-      for (const [i, j] of matched) {
+      for (let m = 0; m < matched.length; m += 2) {
+        const i = matched[m];
+        const j = matched[m + 1];
         match(a0, i, b0, j);
         a0 = i + 1;
         b0 = j + 1;
@@ -159,24 +214,32 @@ function breakUp(a, a0, a1, b, b0, b1, lengthOf) {
   return hunks;
 }
 
-/** The longest run of `pairs` whose second numbers rise; the first already do. */
-function longestRising(pairs) {
-  const tails = [];
-  const before = new Array(pairs.length);
-  for (let i = 0; i < pairs.length; i++) {
+/** The longest run of (pairA, pairB) whose pairB values rise; returns interleaved [a0, b0, a1, b1, ...]. */
+function longestRisingFlat(pairA, pairB, n) {
+  if (n === 0) return new Int32Array(0);
+  const tails = new Int32Array(n);
+  const before = new Int32Array(n);
+  let tLen = 0;
+  for (let i = 0; i < n; i++) {
+    const val = pairB[i];
     let low = 0;
-    let high = tails.length;
+    let high = tLen;
     while (low < high) {
       const middle = (low + high) >> 1;
-      if (pairs[tails[middle]][1] < pairs[i][1]) low = middle + 1;
+      if (pairB[tails[middle]] < val) low = middle + 1;
       else high = middle;
     }
-    before[i] = low ? tails[low - 1] : -1;
+    before[i] = low > 0 ? tails[low - 1] : -1;
     tails[low] = i;
+    if (low === tLen) tLen++;
   }
-  const run = [];
-  for (let i = tails.at(-1) ?? -1; i >= 0; i = before[i]) run.push(pairs[i]);
-  return run.reverse();
+  const run = new Int32Array(tLen * 2);
+  let idx = tLen * 2;
+  for (let i = tails[tLen - 1]; i >= 0; i = before[i]) {
+    run[--idx] = pairB[i];
+    run[--idx] = pairA[i];
+  }
+  return run;
 }
 
 /** Myers' shortest edit script between two ranges as ranges that differ, or null past MAX_EDITS. */
