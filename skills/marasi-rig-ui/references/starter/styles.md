@@ -21,7 +21,7 @@ They are in a CSS layer, so any rule of yours wins. Plain elements (`body`, head
 | `m-pager` | Horizontal swipeable pane container (`scroll-snap-type: x mandatory`, `overscroll-behavior-x: contain`). Pair with `m-tabs` on a phone. |
 | `m-pager-pane` | One full-width snap pane inside `m-pager`. |
 | `m-card` | Framed surface container (`--m-panel` with a `--m-line` border) for grouped controls or detail cards. |
-| `m-chip` | Compact filter or metadata chip. Use `aria-pressed="true"` or `aria-selected="true"` when active. |
+| `m-chip` | Compact filter or metadata chip. On a plain `<button class="m-chip">`, use `aria-pressed="true"` when active (`aria-selected` on a plain button triggers Svelte 5's `a11y_role_supports_aria_props_implicit` warning in `svelte-check`); reserve `aria-selected="true"` for elements with an explicit `role="option"` or `role="tab"`. |
 | `m-empty` | Centered empty-state placeholder inside a pane or panel. |
 | `m-kbd` | Monospace keyboard shortcut badge. |
 
