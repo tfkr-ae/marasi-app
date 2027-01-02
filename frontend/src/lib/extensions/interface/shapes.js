@@ -61,3 +61,48 @@ export const toFullRecord = (record) => ({
 export const toRule = ({ builtin, ...rule }) => ({ ...rule, owner_id: rule.owner_id ?? "", orphaned: rule.orphaned ?? false });
 
 export const toDocument = (doc) => ({ ...doc, created_at: utc(doc.created_at), updated_at: utc(doc.updated_at) });
+
+/** A stored WebSocket connection. */
+export const toWebSocketConnection = (conn) => ({
+  ...conn,
+  started_at: utc(conn.started_at),
+  closed_at: utc(conn.closed_at),
+  removed_extensions: conn.removed_extensions ?? [],
+});
+
+/** A stored WebSocket message, its payload as bytes. */
+export const toWebSocketMessage = (msg) => ({
+  ...msg,
+  payload: raw(msg.payload),
+  created_at: utc(msg.created_at),
+  metadata: msg.metadata ?? {},
+});
+
+/** A live websocket.message SSE event, its payload decoded to bytes. */
+export const toWebSocketMessageEvent = (msg) =>
+  msg
+    ? {
+        ...msg,
+        payload: raw(msg.payload),
+        metadata: msg.metadata ?? {},
+      }
+    : msg;
+
+/** A stored stream message (with or without decoded text/form), its payload as bytes. */
+export const toStreamMessage = (msg) => ({
+  ...msg,
+  payload: raw(msg.payload),
+  created_at: utc(msg.created_at),
+  metadata: msg.metadata ?? {},
+});
+
+/** A live stream_message SSE event, with payload decoded to bytes or null when truncated. */
+export const toStreamMessageEvent = (msg) =>
+  msg
+    ? {
+        ...msg,
+        payload: msg.payload_truncated || msg.payload === null || msg.payload === undefined ? null : raw(msg.payload),
+        payload_truncated: Boolean(msg.payload_truncated),
+        metadata: msg.metadata ?? {},
+      }
+    : msg;

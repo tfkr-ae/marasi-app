@@ -28,9 +28,11 @@ import { scope } from "./scope.js";
 import { settings } from "./settings.js";
 import { shortcuts } from "./shortcuts.js";
 import { stores } from "./stores.js";
+import { streams } from "./streams.js";
 import { touch } from "./touch.js";
 import { traffic } from "./traffic.js";
 import { waypoints } from "./waypoints.js";
+import { websocket } from "./websocket.js";
 
 export const PARTS = [
   // The extension's own routes, events and log.
@@ -41,6 +43,8 @@ export const PARTS = [
   documents,
   settings,
   traffic,
+  websocket,
+  streams,
   logbook,
   launchpad,
   scope,

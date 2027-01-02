@@ -26,12 +26,14 @@ export const CONTRACT_TYPE_NAMES = {
   secrets: "secrets",
   settings: "settings",
   state: "state",
+  streams: "streams",
   traffic: "traffic",
   waypoints: "waypoints",
+  websocket: "websocket",
 };
 
 // Methods on `marasi` that exist only in the Routes VM when falling back offline.
-const ROUTES_ONLY_MARASI = new Set(["documents", "traffic", "logbook", "launchpad", "error"]);
+const ROUTES_ONLY_MARASI = new Set(["documents", "traffic", "websocket", "streams", "logbook", "launchpad", "error"]);
 
 const FALLBACK_PERMISSIONS = [
   { key: "hooks:read", category: "hooks", description: "Inspect traffic and annotate metadata/highlights in hooks." },

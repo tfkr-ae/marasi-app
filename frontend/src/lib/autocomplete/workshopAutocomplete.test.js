@@ -179,6 +179,8 @@ test("Lua completion filters by VM scope (hooks vs routes vs bench vs all) and p
   assert.ok(hooksMarasi.includes("waypoints"));
   assert.ok(!hooksMarasi.includes("documents"));
   assert.ok(!hooksMarasi.includes("traffic"));
+  assert.ok(!hooksMarasi.includes("websocket"));
+  assert.ok(!hooksMarasi.includes("streams"));
   assert.ok(!hooksMarasi.includes("logbook"));
   assert.ok(!hooksMarasi.includes("launchpad"));
   assert.ok(!hooksMarasi.includes("error"));
@@ -189,6 +191,8 @@ test("Lua completion filters by VM scope (hooks vs routes vs bench vs all) and p
   const routesMarasi = labels(routesSource, "marasi:", LUA_EXT);
   assert.ok(routesMarasi.includes("documents"));
   assert.ok(routesMarasi.includes("traffic"));
+  assert.ok(routesMarasi.includes("websocket"));
+  assert.ok(routesMarasi.includes("streams"));
   assert.ok(routesMarasi.includes("logbook"));
   assert.ok(routesMarasi.includes("launchpad"));
   assert.ok(routesMarasi.includes("waypoints"));
@@ -196,10 +200,14 @@ test("Lua completion filters by VM scope (hooks vs routes vs bench vs all) and p
   assert.ok(routesMarasi.includes("log"));
   assert.ok(!labels(routesSource, "req", LUA_EXT).includes("request"));
   assert.deepEqual(labels(routesSource, "marasi:waypoints():", LUA_EXT).sort(), ["add", "list", "remove", "resolve", "set_text", "text", "update"]);
+  assert.deepEqual(labels(routesSource, "marasi:websocket():", LUA_EXT).sort(), ["get", "get_by_request", "list", "message", "messages"]);
+  assert.deepEqual(labels(routesSource, "marasi:streams():", LUA_EXT).sort(), ["message", "messages"]);
 
   // Bench VM: routes-like project APIs, no hook snippets.
   const benchMarasi = labels(benchSource, "marasi:", LUA_EXT);
   assert.ok(benchMarasi.includes("traffic"));
+  assert.ok(benchMarasi.includes("websocket"));
+  assert.ok(benchMarasi.includes("streams"));
   assert.ok(benchMarasi.includes("logbook"));
   assert.ok(benchMarasi.includes("launchpad"));
   assert.ok(benchMarasi.includes("waypoints"));
@@ -416,6 +424,10 @@ test("Rig interface completions cover window.marasi.* SDK methods and .m-* CSS u
   assert.ok(docSdk.includes("create_attachment"));
   const wpSdk = labels(jsSource, "await marasi.waypoints.", [javascript()]);
   assert.deepEqual(wpSdk.sort(), ["add", "list", "remove", "resolve", "set_text", "text", "update"]);
+  const wsSdk = labels(jsSource, "await marasi.websocket.", [javascript()]);
+  assert.deepEqual(wsSdk.sort(), ["get", "get_by_request", "list", "message", "messages", "on"]);
+  const streamsSdk = labels(jsSource, "await marasi.streams.", [javascript()]);
+  assert.deepEqual(streamsSdk.sort(), ["message", "messages", "on"]);
 
   // HTML <style> and standalone CSS complete .m-* selectors and --m-* variables.
   const styleClasses = labels(htmlSource, "<style>\n.m-pane", [html()]);

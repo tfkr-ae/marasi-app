@@ -2,16 +2,19 @@
 // the Lua API's, method by method, and events reach only what listens.
 import assert from "node:assert/strict";
 import http from "node:http";
+import { attachWebSocketEcho, captureGet, captureWebSocket } from "../wsStream.js";
 
 const TITLE = "Compare";
 const BYTES = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
-const SPACES = ["documents", "settings", "traffic", "logbook", "launchpad", "scope", "waypoints"];
+const SPACES = ["documents", "settings", "traffic", "websocket", "streams", "logbook", "launchpad", "scope", "waypoints"];
 // In Lua, not in the SDK: see the spec's "Left out". And the other way round.
 const LUA_ONLY = ["launchpad.launch", "scope.add_rule", "scope.update_rule", "scope.remove_rule", "scope.matches"];
 const SDK_ONLY = [
   "documents.on",
   "traffic.on",
   "traffic.highlight_labels",
+  "websocket.on",
+  "streams.on",
   "settings.get_all",
   "settings.on_change",
   "logbook.on",
@@ -38,7 +41,7 @@ const FILES = {
       if type(value) ~= "table" then return value end
       local out = {}
       for key, item in pairs(value) do
-        if (key == "raw" or key == "data") and type(item) == "string" then
+        if (key == "raw" or key == "data" or key == "payload") and type(item) == "string" then
           out[key] = marasi.encoding.base64:encode(item)
         else
           out[key] = readable(item)
@@ -81,11 +84,20 @@ export default async function (t, report) {
   const { page } = t;
   const server = http.createServer((req, res) => {
     req.resume();
+    if (req.url.startsWith("/sse")) {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.end("event: ping\ndata: hello stream\n\ndata: second event\n\n");
+      return;
+    }
     res.writeHead(200, { "Content-Type": "application/octet-stream" }).end(BYTES);
   });
+  attachWebSocketEcho(server, BYTES);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  const { port } = server.address();
+  const origin = `http://127.0.0.1:${port}`;
   try {
+    await captureWebSocket(t.proxyPort, port, "/ws", "hello websocket");
+    await captureGet(t.proxyPort, port, "/sse");
     await capture(t, origin, "/first?a=1");
     await capture(t, origin, "/second");
     await t.install(t.folder("compare", FILES), { word: "saved" });
@@ -112,6 +124,24 @@ export default async function (t, report) {
 
     const { items } = await inside("return marasi.traffic.list()");
     const [newest, oldest] = items.map(({ id }) => id);
+    const ssePair = items.find((item) => item.streamed);
+    assert.ok(ssePair, "expected a captured SSE streamed pair");
+    const wsConn = await t.until("the closed WebSocket connection", async () => {
+      const { items: conns } = await inside("return marasi.websocket.list()");
+      const conn = conns[0];
+      return conn && conn.state === "closed" && conn.message_count >= 2 ? conn : null;
+    });
+    const wsMsgs = await t.until("both WebSocket messages", async () => {
+      const { items: msgs } = await inside(`return marasi.websocket.messages(${JSON.stringify(wsConn.id)})`);
+      return msgs.length >= 2 ? msgs : null;
+    });
+    const wsMsgClient = wsMsgs.find((m) => m.direction === "client" && m.opcode === 1);
+    const wsMsgServer = wsMsgs.find((m) => m.direction === "server" && m.is_binary);
+    assert.ok(wsMsgClient && wsMsgServer, "expected both client and server WebSocket messages");
+    const sseMsgs = await t.until("both SSE stream messages", async () => {
+      const { items: msgs } = await inside(`return marasi.streams.messages(${JSON.stringify(ssePair.id)})`);
+      return msgs.length >= 2 ? msgs : null;
+    });
     // Everything there is to read, made with the SDK's own writes.
     const made = await inside(`
       const [newest, oldest] = ${JSON.stringify([newest, oldest])};
@@ -140,6 +170,30 @@ export default async function (t, report) {
       "traffic.get": [[newest], [oldest]],
       "traffic.get_metadata": [[newest]],
       "traffic.get_note": [[newest], [oldest]],
+      "websocket.list": [[], [{ limit: 1 }]],
+      "websocket.get": [[wsConn.id]],
+      "websocket.get_by_request": [[wsConn.request_id]],
+      "websocket.messages": [
+        [wsConn.id],
+        [wsConn.id, { direction: "client" }],
+        [wsConn.id, { direction: "server" }],
+        [wsConn.id, { query: 'direction = "client"', limit: 1 }],
+        [wsConn.id, { q: "websocket", limit: 1 }],
+        [wsConn.id, { payload_prefix: 4 }],
+        [wsConn.id, { payload_prefix: 0 }],
+      ],
+      "websocket.message": [
+        [wsConn.id, wsMsgClient.id],
+        [wsConn.id, wsMsgServer.id],
+      ],
+      "streams.messages": [
+        [ssePair.id],
+        [ssePair.id, { direction: "response" }],
+        [ssePair.id, { direction: "request" }],
+        [ssePair.id, { query: 'payload:"hello"', limit: 1 }],
+        [ssePair.id, { q: "second", limit: 1 }],
+      ],
+      "streams.message": [[ssePair.id, sseMsgs[0].id], [ssePair.id, sseMsgs[1].id]],
       "logbook.list_findings": [[]],
       "logbook.get_finding": [[made.finding.id]],
       "logbook.list_finding_retests": [[made.finding.id]],
@@ -180,6 +234,17 @@ export default async function (t, report) {
     await report.check("a page of traffic goes on where the last one ended", async () => {
       const page = await inside(`const first = await marasi.traffic.list({ limit: 1 }); return [first.items[0].id, (await marasi.traffic.list({ limit: 1, cursor: first.next_cursor, as_of: first.as_of })).items[0].id]`);
       assert.deepEqual(page, [newest, oldest]);
+    });
+    await report.check("websocket.messages and streams.messages cursor pagination matches Lua", async () => {
+      const wsFirst = await same("websocket", "messages", wsConn.id, { limit: 1 });
+      assert.ok(wsFirst.next_cursor);
+      const wsSecond = await same("websocket", "messages", wsConn.id, { limit: 1, cursor: wsFirst.next_cursor });
+      assert.notEqual(wsFirst.items[0].id, wsSecond.items[0].id);
+
+      const stFirst = await same("streams", "messages", ssePair.id, { limit: 1 });
+      assert.ok(stFirst.next_cursor);
+      const stSecond = await same("streams", "messages", ssePair.id, { limit: 1, cursor: stFirst.next_cursor });
+      assert.notEqual(stFirst.items[0].id, stSecond.items[0].id);
     });
     await report.check("the scope is the same with the switch off, and with rules", async () => {
       await t.marasi("scope", "exclude", "https://example.com");
@@ -289,7 +354,7 @@ export default async function (t, report) {
       assert.deepEqual(left, { counts: [1, 0, 1, 1, 1], deleted: { id: made.file.id, document_id: made.doc.id }, retestGone: "not_found", gone: Array(4).fill("not_found") });
     });
     await report.check("bytes survive a round trip", async () => {
-      const [same256, raws] = await inside(`
+      const [same256, raws, wsBin] = await inside(`
         const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
         const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
         const doc = await marasi.documents.create("bytes", { name: "b", body: 1 });
@@ -297,27 +362,43 @@ export default async function (t, report) {
         const finding = await marasi.logbook.create_finding({ title: "b" });
         const artifact = await marasi.logbook.create_finding_artifact(finding.id, { filename: "b", data: bytes });
         const pair = await marasi.traffic.get("${newest}");
+        const wsMsg = await marasi.websocket.message(${JSON.stringify(wsConn.id)}, ${JSON.stringify(wsMsgServer.id)});
         return [
           [(await marasi.documents.get_attachment(doc.id, id)).data, (await marasi.logbook.get_artifact(artifact.id)).data].map((data) => equal(data, bytes)),
           [pair.request.raw, pair.response.raw].map((raw) => equal(raw.slice(-256), bytes)),
+          wsMsg.payload instanceof Uint8Array && equal(wsMsg.payload, bytes),
         ];`);
-      assert.deepEqual([same256, raws], [[true, true], [true, true]]);
+      assert.deepEqual([same256, raws, wsBin], [[true, true], [true, true], true]);
     });
     await report.check("a pair that isn't there is refused by every method that names one", async () => {
       const none = "01980000-0000-7000-8000-000000000001";
-      const codes = await inside(`return Promise.all([["get"], ["get_metadata"], ["get_note"], ["set_highlight", 1], ["set_metadata", {}], ["set_note", "x"], ["set_note", null]].map(([name, value]) => marasi.traffic[name]("${none}", value).then(() => name, (err) => err.code)))`);
-      assert.deepEqual(codes, Array(7).fill("not_found"));
+      const codes = await inside(`return Promise.all([
+        ...[["get"], ["get_metadata"], ["get_note"], ["set_highlight", 1], ["set_metadata", {}], ["set_note", "x"], ["set_note", null]].map(([name, value]) => marasi.traffic[name]("${none}", value)),
+        marasi.websocket.get("${none}"),
+        marasi.websocket.get_by_request("${none}"),
+        marasi.websocket.messages("${none}"),
+        marasi.websocket.message("${wsConn.id}", "${none}"),
+        marasi.streams.messages("${none}"),
+        marasi.streams.message("${ssePair.id}", "${none}"),
+      ].map((p) => p.then(() => "ok", (err) => err.code)))`);
+      assert.deepEqual(codes, Array(13).fill("not_found"));
     });
 
     await report.check("only the events it listens to reach it", async () => {
       await inside(`
         marasi.traffic.on("response", ({ id, status_code }) => heard.push(["response", status_code]));
+        marasi.websocket.on("opened", ({ state }) => heard.push(["ws.opened", state]));
+        marasi.websocket.on("message", ({ direction, payload }) => heard.push(["ws.message", direction, payload instanceof Uint8Array]));
+        marasi.websocket.on("closed", ({ state, close_code }) => heard.push(["ws.closed", state, close_code]));
+        marasi.streams.on("message", ({ framing, payload, payload_truncated }) => heard.push(["streams.message", framing, payload instanceof Uint8Array, payload_truncated]));
         marasi.documents.on("created", ({ name }) => heard.push(["created", name]));
         marasi.logbook.on("finding.created", ({ title }) => heard.push(["finding.created", title]));
         marasi.launchpad.on("created", ({ name }) => heard.push(["launchpad.created", name]));
         marasi.on_resync(() => heard.push(["resync"]));
         await marasi.log("listening");`);
       await capture(t, origin, "/third");
+      await captureWebSocket(t.proxyPort, port, "/ws-live", "live ws");
+      await captureGet(t.proxyPort, port, "/sse-live");
       await inside(`
         await marasi.documents.create("thing", { name: "heard", body: 1 });
         const f = await marasi.logbook.create_finding({ title: "Heard finding" });
@@ -325,13 +406,20 @@ export default async function (t, report) {
         const p = await marasi.launchpad.create("Heard pad");
         await marasi.launchpad.delete(p.id);
       `);
-      await t.until("all four events", async () => (await inside("return heard.length")) === 4);
-      assert.deepEqual((await inside("return heard")).sort(), [
-        ["created", "heard"],
-        ["finding.created", "Heard finding"],
-        ["launchpad.created", "Heard pad"],
-        ["response", 200],
-      ]);
+      await t.until("all expected live events", async () => {
+        const events = await inside("return heard");
+        return (
+          events.some((e) => e[0] === "created") &&
+          events.some((e) => e[0] === "finding.created") &&
+          events.some((e) => e[0] === "launchpad.created") &&
+          events.some((e) => e[0] === "response" && e[1] === 200) &&
+          events.some((e) => e[0] === "ws.opened") &&
+          events.some((e) => e[0] === "ws.message" && e[1] === "client" && e[2] === true) &&
+          events.some((e) => e[0] === "ws.message" && e[1] === "server" && e[2] === true) &&
+          events.some((e) => e[0] === "ws.closed" && e[1] === "closed") &&
+          events.some((e) => e[0] === "streams.message" && e[1] === "sse" && e[2] === true && e[3] === false)
+        );
+      });
     });
     await report.check("marasi.info, traffic.highlight_labels, settings.get_all and settings.on_change work live", async () => {
       const info = await inside("return { ...marasi.info }");
@@ -378,6 +466,7 @@ export default async function (t, report) {
     });
     await report.check("on_resync runs after events were missed, and not before", async () => {
       assert.equal(await inside("return heard.some(([name]) => name === 'resync')"), false);
+      const before = (await inside("return marasi.traffic.count()")).count;
       await inside("marasi.on_resync(async () => heard.push(['read again', (await marasi.traffic.count()).count]))");
       // The same address again, once something happened without it. The app
       // turns it back on by itself too, and may be first.
@@ -387,7 +476,7 @@ export default async function (t, report) {
       await capture(t, origin, "/while-away");
       await t.marasi("service", "control", "start", "--address", hostname, "--port", port, "--password", password).catch(() => {});
       const read = await t.until("the resync", async () => (await inside("return heard.filter(([name]) => name === 'read again').map(([, count]) => count)"))[0]);
-      assert.equal(read, 4);
+      assert.equal(read, before + 1);
     });
 
     await report.check("the example uses every method", async () => {

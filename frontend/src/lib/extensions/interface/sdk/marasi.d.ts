@@ -42,6 +42,8 @@ declare namespace Marasi {
     readonly documents: Documents;
     readonly ui: UI;
     readonly traffic: Traffic;
+    readonly websocket: WebSocket;
+    readonly streams: Streams;
     readonly logbook: Logbook;
     readonly launchpad: Launchpad;
     readonly scope: Scope;
@@ -526,6 +528,145 @@ declare namespace Marasi {
     "metadata.updated": { id: ID; metadata: Metadata };
     "note.updated": { id: ID; note: string };
     "note.deleted": { id: ID };
+  }
+
+  // ---- WebSocket. Reading needs traffic:read ----
+
+  interface WebSocket {
+    /** Lists stored WebSocket connections, newest first (limit 1..500, default 200). */
+    list(options?: WebSocketListOptions): Promise<WebSocketConnectionPage>;
+    /** Returns one stored WebSocket connection by its connection UUID. */
+    get(connection_id: ID): Promise<WebSocketConnection>;
+    /** Returns the stored WebSocket connection opened by a traffic pair UUID. */
+    get_by_request(request_id: ID): Promise<WebSocketConnection>;
+    /** Searches and lists stored messages of one WebSocket connection, newest first (limit 1..500, default 200). */
+    messages(connection_id: ID, options?: WebSocketMessagesOptions): Promise<WebSocketMessagePage>;
+    /** Returns one stored WebSocket message in full, with its complete uncompressed payload. */
+    message(connection_id: ID, message_id: ID): Promise<WebSocketMessage>;
+    on<Name extends keyof WebSocketEvents>(event: Name, callback: (payload: WebSocketEvents[Name]) => void): Unsubscribe;
+  }
+  interface WebSocketListOptions {
+    /** The `next_cursor` of the page before. */
+    cursor?: string | null;
+    /** Connections per page, 1 to 500 (default 200). */
+    limit?: number;
+  }
+  interface WebSocketMessagesOptions {
+    /** AIP-160 query over the connection's messages. */
+    query?: string;
+    /** The same as `query`. */
+    q?: string;
+    direction?: "client" | "server";
+    /** The `next_cursor` of the page before. */
+    cursor?: string | null;
+    /** Messages per page, 1 to 500 (default 200). */
+    limit?: number;
+    /** Cap each payload to at most this many leading bytes (>= 0); populates `payload_size` and `payload_truncated`. */
+    payload_prefix?: number;
+  }
+  interface WebSocketDeflate {
+    server_no_context_takeover: boolean;
+    client_no_context_takeover: boolean;
+    server_max_window_bits: number;
+    client_max_window_bits: number;
+  }
+  interface WebSocketConnection {
+    id: ID;
+    request_id: ID;
+    state: string;
+    transport: string;
+    host: string;
+    path: string;
+    started_at: Time;
+    closed_at: Time | null;
+    close_code: number;
+    close_reason: string;
+    deflate: WebSocketDeflate | null;
+    removed_extensions: string[];
+    message_count: number;
+  }
+  interface WebSocketConnectionPage {
+    items: WebSocketConnection[];
+    next_cursor: ID | null;
+  }
+  interface WebSocketMessage {
+    id: ID;
+    connection_id: ID;
+    request_id: ID;
+    direction: "client" | "server";
+    opcode: number;
+    frame_count: number;
+    compressed: boolean;
+    payload: Uint8Array;
+    /** Present when `payload_prefix` was requested (or on prefix-capped live events). */
+    payload_size?: number;
+    /** Present when `payload_prefix` was requested (or on prefix-capped live events). */
+    payload_truncated?: boolean;
+    is_binary: boolean;
+    created_at: Time;
+    metadata: Metadata;
+  }
+  interface WebSocketMessagePage {
+    items: WebSocketMessage[];
+    next_cursor: ID | null;
+    index: SearchIndex;
+  }
+  interface WebSocketEvents {
+    message: WebSocketMessage;
+    opened: WebSocketConnection;
+    closed: WebSocketConnection;
+  }
+
+  // ---- Streams. Reading needs traffic:read ----
+
+  interface Streams {
+    /** Searches and lists stored stream messages of one streamed pair, oldest first (limit 1..500, default 200). */
+    messages(pair_id: ID, options?: StreamMessagesOptions): Promise<StreamMessagePage>;
+    /** Returns one stored stream message with its decoded text form (`text` and `form`; null when none). */
+    message(pair_id: ID, message_id: ID, options?: StreamMessageOptions): Promise<StreamMessageWithText>;
+    on<Name extends keyof StreamEvents>(event: Name, callback: (payload: StreamEvents[Name]) => void): Unsubscribe;
+  }
+  interface StreamMessagesOptions {
+    /** AIP-160 query over the pair's messages. */
+    query?: string;
+    /** The same as `query`. */
+    q?: string;
+    direction?: "request" | "response";
+    /** The `next_cursor` of the page before. */
+    cursor?: string | null;
+    /** Messages per page, 1 to 500 (default 200). */
+    limit?: number;
+  }
+  interface StreamMessageOptions {
+    /** Protobuf text form: `"named"` (requires matching schema) or `"protoscope"`. */
+    form?: "named" | "protoscope";
+  }
+  interface StreamMessage {
+    id: ID;
+    pair_id: ID;
+    direction: "request" | "response";
+    framing: string;
+    flags: number | null;
+    /** Decompressed payload without its envelope; null only on truncated live events. */
+    payload: Uint8Array | null;
+    compressed: boolean;
+    created_at: Time;
+    metadata: Metadata;
+  }
+  interface StreamMessageWithText extends StreamMessage {
+    text: string | null;
+    form: "named" | "protoscope" | null;
+  }
+  interface StreamMessagePage {
+    items: StreamMessage[];
+    next_cursor: ID | null;
+    index: SearchIndex;
+  }
+  interface StreamMessageEvent extends StreamMessage {
+    payload_truncated: boolean;
+  }
+  interface StreamEvents {
+    message: StreamMessageEvent;
   }
 
   // ---- Logbook. Reading needs logbook:read, and changing logbook:write ----

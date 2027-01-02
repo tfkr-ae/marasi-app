@@ -86,6 +86,8 @@ test("the types have the events there are, and a toast's kinds", async (t) => {
   kit.win.console.error = (err) => said.push(err.message);
   for (const [space, events] of [
     ["traffic", "TrafficEvents"],
+    ["websocket", "WebSocketEvents"],
+    ["streams", "StreamEvents"],
     ["documents", "DocumentEvents"],
     ["logbook", "LogbookEvents"],
     ["launchpad", "LaunchpadEvents"],
