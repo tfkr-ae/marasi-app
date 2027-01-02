@@ -131,6 +131,28 @@ One open socket to an origin, kept by Marasi for the open project, that carries 
 _Avoid_: persistent socket, session, connection pool
 _Note_: A **Connection** in the rail is something else: a Marasi service the app is connected to.
 
+### Armory
+
+**Armory**:
+The app's page for Armory templates, Armory runs, and run traffic, as Marasi defines it.
+_Avoid_: Intruder, fuzzer
+
+**Armory template**:
+A reusable raw HTTP request with payload positions, stored in the open project, as Marasi defines it.
+_Avoid_: Intruder template, payload template, request snippet
+
+**Payload position**:
+A marked slot in an Armory template, numbered from 0 in template order, that an Armory run fills from a wordlist.
+_Avoid_: insertion point, fuzz point, placeholder
+
+**Attack type**:
+The strategy that maps wordlists onto payload positions for an Armory run: `harpoon`, `broadside`, `tandem`, or `maelstrom`, as Marasi defines it. `harpoon` tests one position at a time using either one shared wordlist or one wordlist per position; `broadside` applies one shared wordlist to every position at once; `tandem` and `maelstrom` pair one wordlist per position.
+_Avoid_: sniper, battering ram, pitchfork, cluster bomb
+
+**Armory run**:
+An execution of an Armory template snapshot with a fixed attack type, wordlists, and concurrency limit, stored in the open project, as Marasi defines it.
+_Avoid_: job, campaign, attack when referring to the stored record
+
 ### Checkpoint
 
 **Checkpoint item**:
