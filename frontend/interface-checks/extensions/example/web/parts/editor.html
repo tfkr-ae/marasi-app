@@ -1,25 +1,69 @@
-<!-- Opt-in CodeMirror 6 editor and diff viewer (clients["marasi-app"].editor: true). -->
+<!-- Opt-in CodeMirror 6 editor, worker-backed diff, and Ledger-style pair view (clients["marasi-app"].editor: true). -->
 <section id="editor">
-  <h2>Editor and Diff</h2>
-  <div id="example-editor" style="height: 8rem; border: 1px solid var(--m-line); overflow: hidden; max-width: 100%"></div>
-  <div id="example-diff" style="height: 8rem; border: 1px solid var(--m-line); overflow: hidden; max-width: 100%"></div>
+  <h2>Editor, Diff, and Pair View</h2>
+  <div id="example-editor" style="height: 9rem; border: 1px solid var(--m-line); overflow: hidden; max-width: 100%"></div>
+  <div id="example-diff" style="height: 9rem; border: 1px solid var(--m-line); overflow: hidden; max-width: 100%"></div>
+  <div id="example-pair-view" style="height: 16rem; border: 1px solid var(--m-line); overflow: hidden; max-width: 100%"></div>
 </section>
 <script>
   {
     const editorHost = document.querySelector("#example-editor");
     const diffHost = document.querySelector("#example-diff");
+    const pairHost = document.querySelector("#example-pair-view");
     window.exampleEditor = marasi.ui.create_editor(editorHost, {
-      value: 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true}',
+      value: 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{"ok":true,"items":[1,2]}',
       lang: "http-response",
       readonly: false,
       wrap: true,
+      header: {
+        title: "Response",
+        controls: { prettify: true, wrap: true, search: true, copy: true, forms: ["http", "raw", "hex"] },
+      },
     });
     window.exampleDiff = marasi.ui.create_diff(diffHost, {
       left: 'HTTP/1.1 200 OK\r\n\r\n{"role":"user"}',
       right: 'HTTP/1.1 200 OK\r\n\r\n{"role":"admin"}',
+      left_label: "Baseline",
+      right_label: "Modified",
       lang: "http-response",
       mode: "unified",
       wrap: true,
+      header: { title: "Compare", controls: { prettify: true, wrap: true, search: true, copy: true } },
     });
+    window.examplePairActions = [];
+    window.examplePairView = marasi.ui.create_pair_view(pairHost, {
+      value: {
+        request: 'POST /api/orders HTTP/1.1\r\nHost: api.example.com\r\nContent-Type: application/json\r\n\r\n{"item":"widget"}',
+        response: 'HTTP/1.1 201 Created\r\nContent-Type: application/json\r\n\r\n{"id":42,"ok":true}',
+      },
+      readonly: true,
+      command_strip: {
+        title: "#42 POST 201 api.example.com/api/orders",
+        highlight: marasi.ui.theme.highlights[2] ?? "#f97316",
+        step: { on_step: (delta) => window.examplePairActions.push(`step:${delta}`) },
+        maximisable: true,
+        on_maximise: (on) => window.examplePairActions.push(`max:${on}`),
+        on_close: () => window.examplePairActions.push("close"),
+      },
+      left_rail: {
+        label: "Details",
+        actions: [{ id: "meta", label: "Metadata", icon: "sliders", group: "inspect" }],
+        on_action: (id) => window.examplePairActions.push(`left:${id}`),
+        custom_expanded: true,
+      },
+      right_rail: {
+        label: "Actions",
+        actions: [
+          { id: "replay", label: "Replay", icon: "play", shortcut: "R", group: "run" },
+          { id: "flag", label: "Flag", icon: "flag", group: "mark", badge_dot: "#ef4444" },
+        ],
+        on_action: (id) => window.examplePairActions.push(`right:${id}`),
+      },
+      extra_panes: [{ id: "analysis", label: "Analysis", position: "after" }],
+    });
+    const note = document.createElement("div");
+    note.className = "m-pad m-quiet";
+    note.textContent = "Analysis summary pane";
+    window.examplePairView.extra_pane("analysis")?.appendChild(note);
   }
 </script>

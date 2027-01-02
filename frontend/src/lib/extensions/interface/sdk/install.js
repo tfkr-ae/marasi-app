@@ -26,5 +26,11 @@ export function install(win, given) {
   // The frame around this one can't see it lose a page that hadn't loaded yet.
   win.addEventListener("pagehide", () => win.parent.postMessage({ marasi: "left", key: given.key }, "*"));
   const presses = openPresses(win);
-  win.marasi = assemble(PARTS.map((part) => part(link, win, { ...given, presses })));
+  // Private intra-SDK wiring (never exposed on `window`): lets base SDK
+  // primitives (such as `create_pager`) query opt-in editor selection state
+  // without pulling `@codemirror/view` into the base bundle.
+  const internal = {
+    hasEditorSelection: () => false,
+  };
+  win.marasi = assemble(PARTS.map((part) => part(link, win, { ...given, presses, internal })));
 }

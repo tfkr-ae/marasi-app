@@ -227,11 +227,6 @@ export default async function (t, report) {
     assert.equal(sheetStats.hasTitle, true);
     assert.equal(sheetStats.hasDesc, true);
     await shoot("phone-sheet-dark");
-    if (SHOTS) {
-      await page.evaluate(`document.querySelector("[data-testid=bottom-bar-scheme], .bottom-bar-sheet [aria-label^='Color Scheme'], [data-testid=color-scheme-tile]")?.click()`);
-      await t.until("light mode for phone sheet shot", async () => (await inside("marasi.ui.theme.mode")) === "light");
-      await shoot("phone-sheet-light");
-    }
 
     // Android Back dismisses the action sheet without leaving the rig page.
     assert.equal(await back(), true);
@@ -254,5 +249,40 @@ export default async function (t, report) {
     assert.ok(vtStats.pooled > 0 && vtStats.pooled < 60);
     assert.equal(vtStats.rowHeight, 32);
     assert.equal(vtStats.noOverflow, true);
+  });
+
+  await report.check("theme.mobile, dock overlay, and pair_view mobile stage work with Android Back on phone", async () => {
+    const back = () => page.evaluate("window.marasiBack()");
+    // Reset the page.html Back helper left in "hang" by the earlier timeout check.
+    await inside(`(window.backMode = "pass")`);
+    // theme.mobile is true on phone and carries editor_prefs.
+    const themeInfo = await inside(`({ compact: marasi.ui.theme.compact, mobile: marasi.ui.theme.mobile, wrapMode: marasi.ui.theme.editor_prefs.wrap_mode })`);
+    assert.deepEqual(themeInfo, { compact: true, mobile: true, wrapMode: "auto" });
+
+    // Dock opens as phone overlay, closes on Android Back without leaving the page.
+    await inside(`window.exampleDock.expand()`);
+    assert.equal(await inside(`window.exampleDock.state.collapsed`), false);
+    assert.equal(await back(), true);
+    await t.until("dock closed by Back", async () => (await inside(`window.exampleDock.state.collapsed`)) === true);
+    assert.match(await where(), /^\/extension\//);
+
+    // Pair view renders unified mobile stage; corner toggle opens right Actions slide-over, Back closes it.
+    await inside(`document.querySelector("#example-pair-view").scrollIntoView({ block: "start" })`);
+    const pvMobile = await inside(`(() => {
+      const pv = document.querySelector("#example-pair-view [data-m-pair-view]");
+      document.querySelector('#example-pair-view [data-m-pv-corner="right"]').click();
+      return {
+        mode: pv.getAttribute("data-mode"),
+        rightOpen: !document.querySelector('#example-pair-view [data-m-pv-column="right"]').inert,
+        tabs: document.querySelectorAll('#example-pair-view [data-m-pv-mobile-tabs] [role="tab"]').length,
+      };
+    })()`);
+    assert.deepEqual(pvMobile, { mode: "compact", rightOpen: true, tabs: 3 });
+    await shoot("phone-pair-view");
+    assert.equal(await back(), true);
+    await t.until("pair view rail closed by Back", () =>
+      inside(`document.querySelector('#example-pair-view [data-m-pv-column="right"]').inert === true`),
+    );
+    assert.match(await where(), /^\/extension\//);
   });
 }

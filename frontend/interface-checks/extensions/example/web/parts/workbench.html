@@ -10,6 +10,9 @@
     <span class="m-quiet" role="status" aria-live="polite" data-show="menu-result"></span>
   </div>
   <div data-vtable-host style="height: 16rem; border: 1px solid var(--m-line)"></div>
+  <h3>Workbench Layout (Icons, Split, Dock, Pager)</h3>
+  <div class="row" data-icon-row></div>
+  <div data-layout-host style="height: 15rem; border: 1px solid var(--m-line)"></div>
 </section>
 <script>
   {
@@ -17,6 +20,73 @@
     const menuBtn = section.querySelector("[data-do=menu]");
     const menuOut = section.querySelector("[data-show=menu-result]");
     const host = section.querySelector("[data-vtable-host]");
+    const iconRow = section.querySelector("[data-icon-row]");
+    const layoutHost = section.querySelector("[data-layout-host]");
+    for (const iconName of ["sparkles", "wrap-text", "panel-left-open", "columns", "diff"]) {
+      iconRow.appendChild(marasi.ui.icon(iconName, { size: 15 }));
+    }
+    const dockSearch = document.createElement("input");
+    dockSearch.className = "m-input m-input-sm";
+    dockSearch.placeholder = "Filter items";
+    dockSearch.setAttribute("aria-label", "Filter dock items");
+
+    const exampleDock = marasi.ui.create_dock(layoutHost, {
+      side: "left",
+      label: "Items",
+      width: 220,
+      max_width: 360,
+      snap_width: 64,
+      collapsed: true,
+      search_input: () => dockSearch,
+    });
+    const dockTitle = document.createElement("span");
+    dockTitle.className = "m-label";
+    dockTitle.textContent = "Items";
+    exampleDock.header_slot.appendChild(dockTitle);
+    const dockBodyPad = document.createElement("div");
+    dockBodyPad.className = "m-pad";
+    dockBodyPad.appendChild(dockSearch);
+    const pickItem = document.createElement("button");
+    pickItem.type = "button";
+    pickItem.className = "m-btn m-btn-sm";
+    pickItem.style.marginTop = "0.5rem";
+    pickItem.setAttribute("data-dock-pick", "");
+    pickItem.textContent = "Pick item #1";
+    dockBodyPad.appendChild(pickItem);
+    exampleDock.body.appendChild(dockBodyPad);
+
+    const exampleSplit = marasi.ui.create_split(exampleDock.main, {
+      direction: "horizontal",
+      ratio: 0.45,
+      min_a: 90,
+      min_b: 90,
+    });
+    const splitSummary = document.createElement("div");
+    splitSummary.className = "m-pad m-quiet";
+    splitSummary.textContent = "Primary split pane";
+    exampleSplit.first.appendChild(splitSummary);
+
+    const examplePager = marasi.ui.create_pager(exampleSplit.second, {
+      panes: [
+        { id: "overview", label: "Overview", badge: "2" },
+        { id: "details", label: "Details" },
+      ],
+      swipe: "always",
+      pull_left: exampleDock.pull_handoff,
+    });
+    const p1 = document.createElement("div");
+    p1.className = "m-pad";
+    p1.textContent = "Pager overview pane";
+    examplePager.pane("overview").appendChild(p1);
+    const p2 = document.createElement("div");
+    p2.className = "m-pad";
+    p2.textContent = "Pager details pane";
+    examplePager.pane("details").appendChild(p2);
+
+    window.exampleDock = exampleDock;
+    window.exampleSplit = exampleSplit;
+    window.examplePager = examplePager;
+    window.exampleDockSearch = dockSearch;
     const colStore = marasi.store("example.vtable.cols", {});
     const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
     const STATUSES = [200, 201, 302, 403, 500];

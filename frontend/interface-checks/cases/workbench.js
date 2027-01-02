@@ -118,4 +118,61 @@ export default async function (t, report) {
     await inside(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))`);
     await t.until("context menu dismissed", () => inside(`!document.querySelector("[data-m-menu]")`));
   });
+
+  await report.check("icon, create_split, create_dock, and create_pager work cleanly on desktop", async () => {
+    const layoutCheck = await inside(`(() => {
+      const section = document.querySelector("#workbench");
+      const icons = section.querySelectorAll("[data-icon-row] svg[data-m-icon]").length;
+      const strip = section.querySelector("[data-m-dock-strip]");
+      const stripWidth = Math.round(strip.getBoundingClientRect().width);
+      // Expand dock via strip search button and verify search_input receives focus.
+      section.querySelector("[data-m-dock-search]").click();
+      return {
+        icons,
+        stripWidth,
+        expanded: !window.exampleDock.state.collapsed,
+        panelWidth: Math.round(section.querySelector("[data-m-dock-panel]").getBoundingClientRect().width),
+      };
+    })()`);
+    assert.equal(layoutCheck.icons, 5);
+    assert.equal(layoutCheck.stripWidth, 44);
+    assert.equal(layoutCheck.expanded, true);
+    assert.equal(layoutCheck.panelWidth, 220);
+
+    await t.until("dock search focused", () => inside(`document.activeElement === window.exampleDockSearch`));
+
+    // Collapse dock back, test split keyboard resize, and test pager tabs.
+    const interactions = await inside(`(() => {
+      window.exampleDock.collapse();
+      const collapsed = window.exampleDock.state.collapsed;
+      const handle = document.querySelector("#workbench [data-m-split-handle]");
+      const beforeRatio = window.exampleSplit.ratio;
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      const afterRatio = window.exampleSplit.ratio;
+      const detailsTab = document.querySelector('#workbench [data-m-pager-tabs] [data-pane-id="details"]');
+      detailsTab.click();
+      return {
+        collapsed,
+        ratioGrew: afterRatio > beforeRatio,
+        pagerActive: window.examplePager.active,
+        detailsSelected: detailsTab.getAttribute("aria-selected"),
+      };
+    })()`);
+    assert.deepEqual(interactions, {
+      collapsed: true,
+      ratioGrew: true,
+      pagerActive: "details",
+      detailsSelected: "true",
+    });
+
+    if (SHOTS) {
+      await inside(`document.querySelector("#editor").scrollIntoView({ block: "start" })`);
+      await shoot("desktop-pair-view-light");
+      await t.click("[data-testid=color-scheme-tile]");
+      await t.until("dark theme", async () => (await inside("marasi.ui.theme.mode")) === "dark");
+      await shoot("desktop-pair-view-dark");
+      await t.click("[data-testid=color-scheme-tile]");
+      await t.until("light theme", async () => (await inside("marasi.ui.theme.mode")) === "light");
+    }
+  });
 }

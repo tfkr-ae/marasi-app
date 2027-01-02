@@ -10,6 +10,7 @@
 // Files go through native pickers, confirmations carry the rig's name, and
 // links open only as warned on approval.
 import { get } from "svelte/store";
+import { lineDiff } from "../../../launchpad/lineDiff.js";
 import { askModal } from "../../../modals.js";
 import { modalClosed } from "../../../overlayIsolation.js";
 import { decodeBase64Bytes, encodeBase64Bytes } from "../../../service/bytes.js";
@@ -33,6 +34,7 @@ const MAX_CONFIRM_TITLE = 120;
 const MAX_CONFIRM_MESSAGE = 1000;
 const MAX_CONFIRM_BUTTON = 40;
 const MAX_PRETTIFY_CHARS = 2 * 1024 * 1024;
+const MAX_DIFF_CHARS = 16 * 1024 * 1024;
 const MAX_BADGE_COUNT = 2147483647;
 const MAX_COMMANDS = 32;
 const MAX_COMMAND_ID = 64;
@@ -56,6 +58,7 @@ function stateOf(mount) {
       confirming: false,
       picking: false,
       prettifies: new Set(),
+      diffs: new Set(),
     });
   }
   return states.get(mount);
@@ -299,6 +302,25 @@ async function prettifyText(mount, text, options) {
   }
 }
 
+async function diffText(mount, left, right) {
+  const a = string(left, "left");
+  const b = string(right, "right");
+  if (a.length > MAX_DIFF_CHARS || b.length > MAX_DIFF_CHARS) {
+    throw refuse("too_large", `diff inputs exceed the ${MAX_DIFF_CHARS} character limit`);
+  }
+  const controller = new AbortController();
+  const { diffs } = stateOf(mount);
+  diffs.add(controller);
+  try {
+    if (typeof mount.app.page?.diff === "function") {
+      return await mount.app.page.diff(a, b, { signal: controller.signal });
+    }
+    return lineDiff(a.replace(/\r\n?/g, "\n"), b.replace(/\r\n?/g, "\n"));
+  } finally {
+    diffs.delete(controller);
+  }
+}
+
 async function followLink(mount, href) {
   const address = webAddress(href);
   if (!address) throw refuse("invalid_argument", "Only a whole http or https address opens");
@@ -321,6 +343,7 @@ export const page = {
     "ui.pick_pairs": { permission: "traffic:read", run: pickPairs },
     "ui.send_to_cyberchef": { permission: "ui:navigate", run: sendToCyberChef },
     "ui.prettify": { permission: null, run: prettifyText },
+    "ui.diff": { permission: null, run: diffText },
     "ui.set_badge": { permission: null, run: setBadge },
     "ui.set_commands": { permission: null, run: setCommands },
     // What the SDK sends for a clicked link; it offers no method for it.
@@ -343,6 +366,8 @@ export const page = {
     state.toaster.stop();
     for (const controller of state.prettifies) controller.abort(refuse("closed", "The interface was stopped"));
     state.prettifies.clear();
+    for (const controller of state.diffs) controller.abort(refuse("closed", "The interface was stopped"));
+    state.diffs.clear();
     if (state.confirming && get(mount.app.page.modalStore)[0]?.meta?.rigConfirm === mount.id) {
       mount.app.page.modalStore.close?.();
     }

@@ -1,22 +1,30 @@
 // The app's look: `ui.theme` and `ui.on_theme`, and the CSS variables that
 // follow it. An interface without the SDK's styles has no `data-m-look`.
-import { lookCss } from "../../theme.js";
+import { editorPrefsOf, lookCss } from "../../theme.js";
 
-const frozen = (theme) => Object.freeze({ ...theme, highlights: Object.freeze({ ...theme.highlights }) });
+const frozen = (theme) =>
+  Object.freeze({
+    ...theme,
+    compact: Boolean(theme.compact),
+    mobile: Boolean(theme.mobile),
+    highlights: Object.freeze({ ...theme.highlights }),
+    editor_prefs: Object.freeze(editorPrefsOf(theme.editor_prefs)),
+  });
 
 export function look(link, win, { theme: given }) {
   let theme = frozen(given);
   link.onPush("theme", "theme", (next) => {
+    const normalized = frozen(next);
     // The app sends it again when something else changed.
-    if (JSON.stringify(next) === JSON.stringify(theme)) return;
-    theme = frozen(next);
+    if (JSON.stringify(normalized) === JSON.stringify(theme)) return;
+    theme = normalized;
     win.document.documentElement.dataset.mTheme = theme.mode;
     const style = win.document.querySelector("style[data-m-look]");
     if (style) style.textContent = lookCss(theme);
   });
   return {
     ui: {
-      /** `{mode, text_scale, highlights, compact}` as it is now: "light" or "dark", 1 at the default size, colours by highlight number, and whether the app has its phone layout. */
+      /** `{mode, text_scale, highlights, compact, mobile, editor_prefs}` as it is now. */
       get theme() {
         return theme;
       },
