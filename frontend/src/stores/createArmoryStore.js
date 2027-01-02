@@ -6,20 +6,12 @@ import { clampDrawerSplit } from "./createLedgerStore.js";
 import { planDeletion } from "./armoryDeletion.js";
 import { createRunTrafficView } from "./createArmoryRunTraffic.js";
 import { boundAction } from "../lib/service/boundAction.js";
+import { defaultRunSettings, normalizeRunSettings } from "../lib/armory/wordlistAssignment.js";
 import { isActiveRun, isPausedRun, toFailedAttempt, toRun, toTemplate, toWordlists } from "./armoryApi.js";
 
 /** How long cancelling the active runs waits for them to stop. */
 export const CANCEL_TIMEOUT_MS = 5000;
 const CANCEL_POLL_MS = 100;
-
-function defaultRunSettings() {
-  return {
-    attackType: "harpoon",
-    useHTTPS: true,
-    selectedWordlists: [],
-    maxConcurrent: 10,
-  };
-}
 
 function initialState(projectStateVersion = 0) {
   return {
@@ -436,8 +428,9 @@ export function createArmoryStore(api) {
       update((state) => {
         const templateId = template.ID;
         const sameTemplate = state.selectedTemplateId === templateId;
-        const settings =
-          state.runSettingsByTemplate[templateId] || defaultRunSettings();
+        const settings = state.runSettingsByTemplate[templateId]
+          ? normalizeRunSettings(state.runSettingsByTemplate[templateId])
+          : defaultRunSettings();
         const templateDraft =
           sameTemplate && state.templateDraft?.templateId === templateId
             ? state.templateDraft
@@ -480,7 +473,7 @@ export function createArmoryStore(api) {
         ...state,
         runSettingsByTemplate: {
           ...state.runSettingsByTemplate,
-          [templateId]: { ...settings },
+          [templateId]: normalizeRunSettings(settings),
         },
       })),
 

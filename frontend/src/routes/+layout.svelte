@@ -553,7 +553,6 @@
 			noun: "finding",
 			emptyText: "No findings found",
 		}),
-		SelectWordlist: lazyModal(() => import("../lib/components/SelectWordlistModal.svelte")),
 		Keybindings: lazyModal(() => import("../lib/components/Keybindings/KeybindingsModal.svelte")),
 		Update: lazyModal(() => import("../lib/components/UpdateModal.svelte")),
 		UpstreamProxy: lazyModal(() => import("../lib/components/UpstreamProxyModal.svelte")),

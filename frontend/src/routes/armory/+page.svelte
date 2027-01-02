@@ -103,6 +103,15 @@
 		buildClearChanges,
 		buildToggleChanges,
 	} from "../../lib/armory/templateParameters.js";
+	import {
+		defaultRunSettings,
+		formatValidationError,
+		normalizeRunSettings,
+		resolveWireWordlists,
+		switchAttackType,
+		switchHarpoonMode,
+		syncWordlistAssignments,
+	} from "../../lib/armory/wordlistAssignment.js";
 	import TemplateHeader from "../../lib/armory/TemplateHeader.svelte";
 	import TrafficRegion from "../../lib/armory/TrafficRegion.svelte";
 	import { isGrpcRun } from "../../lib/armory/traffic.js";
@@ -130,14 +139,9 @@
 		savedTemplateId
 		? savedArmoryState.templateDraft
 		: null;
-	const savedRunSettings = savedArmoryState.runSettingsByTemplate[
-		savedTemplateId
-	] || {
-		attackType: "harpoon",
-		useHTTPS: true,
-		selectedWordlists: [],
-		maxConcurrent: 10,
-	};
+	const savedRunSettings = normalizeRunSettings(
+		savedArmoryState.runSettingsByTemplate[savedTemplateId],
+	);
 
 	let search = savedArmoryState.search;
 	let selectedTemplateId = savedTemplateId;
@@ -149,7 +153,9 @@
 	let rawTemplate = savedTemplateDraft?.rawTemplate || "";
 	let attackType = savedRunSettings.attackType;
 	let useHTTPS = savedRunSettings.useHTTPS;
-	let selectedWordlists = [...savedRunSettings.selectedWordlists];
+	let sharedWordlist = savedRunSettings.sharedWordlist;
+	let perPositionWordlists = { ...savedRunSettings.perPositionWordlists };
+	let harpoonPerPosition = savedRunSettings.harpoonPerPosition;
 	let maxConcurrent = savedRunSettings.maxConcurrent;
 	let saving = false;
 	let launching = false;
@@ -187,7 +193,8 @@
 	$: savedInspectorTab = inspectorTab;
 	$: savedTrafficOpen = trafficOpen;
 	$: savedDrawerExpanded = drawerExpanded;
-	$: if (!settingsOpen || inspectorTab !== "parameters") highlightRanges = [];
+	$: if (!settingsOpen) highlightRanges = [];
+	$: inspectorTab, (highlightRanges = []);
 	$: selectedTemplateId, (highlightRanges = []);
 	const armoryDrawerLayout = layoutAreas.armory_drawer;
 	$: drawerShare = drawerShareOf($armoryDrawerLayout.split, { trafficOpen, trafficHeight, workspaceHeight });
@@ -210,6 +217,41 @@
 		(template) => template.ID === selectedTemplateId,
 	);
 	$: templateAnalysis = analyzeTemplate(rawTemplate, selectedTemplate?.Framing ?? "");
+	let trackedPositionsTemplateId = savedTemplateId;
+	let trackedPositions = savedTemplateDraft?.rawTemplate
+		? analyzeTemplate(
+				savedTemplateDraft.rawTemplate,
+				savedArmoryState.templates.find((t) => t.ID === savedTemplateId)?.Framing ?? "",
+			).positions
+		: [];
+	let trackedPositionsSig = positionsSignature(trackedPositions);
+
+	function positionsSignature(list) {
+		return (list || []).map((p) => `${p.index}:${p.location}:${p.fallback}`).join("|");
+	}
+
+	function reconcileWordlistPositions(templateId, nextPositions) {
+		const nextSig = positionsSignature(nextPositions);
+		if (templateId !== trackedPositionsTemplateId) {
+			trackedPositionsTemplateId = templateId;
+			trackedPositions = nextPositions;
+			trackedPositionsSig = nextSig;
+			return;
+		}
+		if (nextSig === trackedPositionsSig) return;
+		const synced = syncWordlistAssignments(trackedPositions, nextPositions, perPositionWordlists);
+		trackedPositions = nextPositions;
+		trackedPositionsSig = nextSig;
+		perPositionWordlists = synced;
+	}
+	$: reconcileWordlistPositions(selectedTemplateId, templateAnalysis.positions);
+	$: wireResolution = resolveWireWordlists({
+		attackType,
+		positions: templateAnalysis.positions,
+		sharedWordlist,
+		perPositionWordlists,
+		harpoonPerPosition,
+	});
 	$: runs = filteredTemplates.some(
 		(template) => template.ID === selectedTemplateId,
 	)
@@ -235,10 +277,16 @@
 		name = "";
 		description = "";
 		rawTemplate = "";
-		attackType = "harpoon";
-		useHTTPS = true;
-		selectedWordlists = [];
-		maxConcurrent = 10;
+		const defaults = defaultRunSettings();
+		attackType = defaults.attackType;
+		useHTTPS = defaults.useHTTPS;
+		sharedWordlist = defaults.sharedWordlist;
+		perPositionWordlists = { ...defaults.perPositionWordlists };
+		harpoonPerPosition = defaults.harpoonPerPosition;
+		maxConcurrent = defaults.maxConcurrent;
+		trackedPositionsTemplateId = null;
+		trackedPositions = [];
+		trackedPositionsSig = "";
 		handledRouteTemplateId = null;
 		settingsOpen = true;
 		inspectorTab = "run";
@@ -272,7 +320,9 @@
 		armoryStore.updateRunSettings(selectedTemplateId, {
 			attackType,
 			useHTTPS,
-			selectedWordlists,
+			sharedWordlist,
+			perPositionWordlists,
+			harpoonPerPosition,
 			maxConcurrent,
 		});
 	}
@@ -282,9 +332,14 @@
 			rawTemplate,
 			selectedTemplate?.Framing ?? "",
 			attackType,
-			selectedWordlists,
+			useHTTPS,
+			wireResolution,
 			Number(maxConcurrent),
 		);
+	}
+
+	function missingWordlistError(count) {
+		return `${count} payload ${count === 1 ? "position is" : "positions are"} missing a wordlist`;
 	}
 
 	function queueValidation(
@@ -292,7 +347,8 @@
 		template,
 		framing,
 		type,
-		wordlists,
+		https,
+		resolution,
 		concurrent,
 	) {
 		clearTimeout(validationTimer);
@@ -303,6 +359,9 @@
 		validating = !!templateId;
 		if (!templateId) return;
 
+		const wordlists = resolution.wireWordlists;
+		const missingPerPos = resolution.perPosition && resolution.resolvedByPosition.length > 0 && resolution.missingCount > 0;
+
 		validationTimer = setTimeout(async () => {
 			try {
 				await armoryStore.validateRun(
@@ -310,15 +369,24 @@
 						rawTemplate: template,
 						framing,
 						attackType: type,
-						useHTTPS,
+						useHTTPS: https,
 						wordlists,
 						maxConcurrent: concurrent,
 					},
 					{ signal: abort.signal },
 				);
+				if (request === validationRequest && missingPerPos) {
+					validationError = missingWordlistError(resolution.missingCount);
+				}
 			} catch (error) {
-				if (request === validationRequest)
-					validationError = String(error);
+				if (request === validationRequest) {
+					const rawText = error instanceof Error ? error.message : String(error ?? "");
+					if (missingPerPos && type === "harpoon" && /harpoon requires exactly one wordlist/i.test(rawText)) {
+						validationError = missingWordlistError(resolution.missingCount);
+					} else {
+						validationError = formatValidationError(error, { attackType: type, wireWordlists: wordlists });
+					}
+				}
 			} finally {
 				if (request === validationRequest) validating = false;
 			}
@@ -345,15 +413,21 @@
 
 	async function selectTemplate(template) {
 		const selection = armoryStore.selectTemplate(template);
+		const normalized = normalizeRunSettings(selection.settings);
 		selectedTemplateId = template.ID;
 		selectedRunId = selection.selectedRunId;
 		name = selection.templateDraft.name;
 		description = selection.templateDraft.description;
 		rawTemplate = selection.templateDraft.rawTemplate;
-		attackType = selection.settings.attackType;
-		useHTTPS = selection.settings.useHTTPS;
-		selectedWordlists = [...selection.settings.selectedWordlists];
-		maxConcurrent = selection.settings.maxConcurrent;
+		attackType = normalized.attackType;
+		useHTTPS = normalized.useHTTPS;
+		sharedWordlist = normalized.sharedWordlist;
+		perPositionWordlists = { ...normalized.perPositionWordlists };
+		harpoonPerPosition = normalized.harpoonPerPosition;
+		maxConcurrent = normalized.maxConcurrent;
+		trackedPositionsTemplateId = template.ID;
+		trackedPositions = analyzeTemplate(rawTemplate, template.Framing ?? "").positions;
+		trackedPositionsSig = positionsSignature(trackedPositions);
 		await loadRuns(template);
 	}
 
@@ -478,11 +552,16 @@
 	}
 
 	async function createRun(start) {
-		if (!selectedTemplate || launching || validating || validationError) return;
+		const missingPerPos =
+			wireResolution.perPosition &&
+			templateAnalysis.positions.length > 0 &&
+			wireResolution.missingCount > 0;
+		if (!selectedTemplate || launching || validating || validationError || missingPerPos) return;
 		templateEditor?.cancelPrettify();
 		launching = true;
 		const templateId = selectedTemplate.ID;
 		const framing = selectedTemplate.Framing ?? "";
+		const wordlists = wireResolution.wireWordlists;
 		try {
 			const run = await armoryStore.launchRun(
 				{
@@ -491,7 +570,7 @@
 					framing,
 					attackType,
 					useHTTPS,
-					wordlists: selectedWordlists,
+					wordlists,
 					maxConcurrent: Number(maxConcurrent),
 				},
 				{
@@ -797,6 +876,52 @@
 	function clearParameters() {
 		highlightRanges = [];
 		templateEditor?.applyChanges(buildClearChanges(rawTemplate));
+	}
+
+	function handleAttackTypeChange(nextType) {
+		const next = switchAttackType(
+			{ sharedWordlist, perPositionWordlists, harpoonPerPosition },
+			templateAnalysis.positions,
+			nextType,
+		);
+		attackType = next.attackType;
+		sharedWordlist = next.sharedWordlist;
+		perPositionWordlists = next.perPositionWordlists;
+		harpoonPerPosition = next.harpoonPerPosition;
+	}
+
+	function handleHarpoonModeChange(perPos) {
+		const next = switchHarpoonMode(
+			{ sharedWordlist, perPositionWordlists },
+			templateAnalysis.positions,
+			perPos,
+		);
+		harpoonPerPosition = next.harpoonPerPosition;
+		sharedWordlist = next.sharedWordlist;
+		perPositionWordlists = next.perPositionWordlists;
+	}
+
+	function handleSetSharedWordlist(name) {
+		sharedWordlist = name;
+	}
+
+	function handleSetPositionWordlist(index, name) {
+		const next = { ...perPositionWordlists };
+		if (!name) delete next[index];
+		else next[index] = name;
+		perPositionWordlists = next;
+	}
+
+	function handleSetAllPositionWordlists(name) {
+		if (!name) return;
+		const next = {};
+		for (const p of templateAnalysis.positions) next[p.index] = name;
+		perPositionWordlists = next;
+	}
+
+	function revealPosition(pos) {
+		if (!pos) return;
+		templateEditor?.revealRange(pos.from, pos.to);
 	}
 
 	function onInspectorTabKeydown(event) {
@@ -1147,13 +1272,25 @@
 								class={inspectorTab === "run" ? "flex min-h-0 flex-1 flex-col" : "hidden"}
 							>
 								<RunSettings
-									bind:attackType
+									{attackType}
 									bind:useHTTPS
-									bind:selectedWordlists
+									{sharedWordlist}
+									{perPositionWordlists}
+									{harpoonPerPosition}
 									bind:maxConcurrent
+									positions={templateAnalysis.positions}
+									wordlists={$armoryStore.wordlists}
 									{launching}
 									{validating}
 									{validationError}
+									onAttackTypeChange={handleAttackTypeChange}
+									onHarpoonModeChange={handleHarpoonModeChange}
+									onSetSharedWordlist={handleSetSharedWordlist}
+									onSetPositionWordlist={handleSetPositionWordlist}
+									onSetAllPositionWordlists={handleSetAllPositionWordlists}
+									onHoverPosition={(ranges) => (highlightRanges = ranges)}
+									onRevealPosition={revealPosition}
+									onPickParameters={() => (inspectorTab = "parameters")}
 									onLaunch={() => createRun(true)}
 									onDraft={() => createRun(false)}
 								/>
