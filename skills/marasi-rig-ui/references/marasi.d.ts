@@ -36,6 +36,8 @@ declare namespace Marasi {
      * the project; without, it lasts until the interface starts afresh.
      */
     store<Value>(name: string, initial: Value, options?: StoreOptions): Store<Value>;
+    /** Read-only metadata about this rig and the open project. Populated before `ready()` resolves. */
+    readonly info: RigInfo;
     readonly settings: Settings;
     readonly documents: Documents;
     readonly ui: UI;
@@ -82,11 +84,27 @@ declare namespace Marasi {
     readonly error: Readable<SDKError | null>;
   }
 
+  // ---- Rig & project info ----
+
+  interface RigInfo {
+    readonly rig_id: ID;
+    readonly package_id: string;
+    readonly rig_version: string;
+    readonly api_level: number;
+    readonly development: boolean;
+    /** Loaded project basename (without `.marasi`). */
+    readonly project_name: string;
+  }
+
   // ---- Settings ----
 
   interface Settings {
     /** The value of a setting that manifest.json declares. Only the researcher changes it. */
     get(key: string): Promise<string | number | boolean>;
+    /** All declared settings and their current effective values. */
+    get_all(): Promise<Record<string, string | number | boolean>>;
+    /** Runs `callback` with the updated settings object whenever the researcher changes this rig's settings. */
+    on_change(callback: (settings: Record<string, string | number | boolean>) => void): Unsubscribe;
   }
 
   // ---- Documents: the rig's own records in the project ----
@@ -197,6 +215,14 @@ declare namespace Marasi {
     open_file(options?: OpenFileOptions): Promise<OpenedFile | null>;
     /** Shows a native confirmation modal prefixed with the rig's name. Works only straight after a click or key press. */
     confirm(options: ConfirmOptions): Promise<boolean>;
+    /** Opens Marasi App's native traffic pair picker. Needs traffic:read and works only straight after a click or key press. Null when cancelled. */
+    pick_pairs(options?: PickPairsOptions): Promise<PairSummary[] | null>;
+    /** Sends bytes or text into a new CyberChef recipe and opens CyberChef. Needs ui:navigate and works only straight after a click or key press; rejects with "unsupported" at phone widths. */
+    send_to_cyberchef(data: Bytes, options?: SendToCyberChefOptions): Promise<void>;
+    /** Registers page-scoped ⌘K commands surfaced under this rig's section while on screen (max 32). Pass `[]` to clear. */
+    set_commands(commands: PageCommand[]): Promise<void>;
+    /** Runs `callback` with the command id when the researcher runs a command registered via `set_commands`. */
+    on_command(callback: (id: string) => void): Unsubscribe;
     /** Intercepts mobile Back (Android Back) while this interface is visible. Return `true` to stay on the page. */
     on_back(handler: () => boolean | Promise<boolean>): Unsubscribe;
     /** Runs `callback` when an action or notification opens this interface with a `focus` value. Buffers the latest value on cold open until subscribed. */
@@ -223,7 +249,28 @@ declare namespace Marasi {
     /** Visual tone of the badge ("neutral" by default). */
     tone?: BadgeTone;
   }
-  type Target = { type: "pair" | "finding" | "test_case" | "launchpad"; id: ID } | { type: "query"; query: string };
+  type Target =
+    | { type: "pair" | "finding" | "test_case" | "launchpad" | "messages"; id: ID }
+    | { type: "query"; query: string }
+    | { type: "rig_settings" };
+  interface PageCommand {
+    id: string;
+    label: string;
+    description?: string;
+    group?: string;
+  }
+  interface PickPairsOptions {
+    /** Allow picking multiple pairs instead of immediately returning on first click. */
+    multiple?: boolean;
+    /** Initial Marasi query to pre-filter the picker list. */
+    query?: string;
+    /** Heading shown in the picker modal, prefixed with the rig's name. */
+    title?: string;
+  }
+  interface SendToCyberChefOptions {
+    /** Optional name for the newly created CyberChef recipe. */
+    name?: string;
+  }
   interface OpenFileOptions {
     /** Preferred file extensions, such as `[".json", ".pem"]`. */
     accept?: string[];
@@ -297,6 +344,8 @@ declare namespace Marasi {
     count(options?: TrafficCountOptions): Promise<PairCount>;
     get_metadata(id: ID): Promise<Metadata>;
     get_note(id: ID): Promise<string | null>;
+    /** The open project's highlight labels for numbers 1 to 8. Needs traffic:read. */
+    highlight_labels(): Promise<Record<number, string>>;
     /** 1 to 8, or null for none. */
     set_highlight(id: ID, highlight: number | null): Promise<void>;
     /** Replaces all of it. */
@@ -507,6 +556,26 @@ declare namespace Marasi {
     create_test_case_artifact(test_case_id: ID, artifact: FileOptions): Promise<Artifact>;
     get_artifact(id: ID): Promise<Artifact & { data: Uint8Array }>;
     delete_artifact(id: ID): Promise<void>;
+    on<Name extends keyof LogbookEvents>(event: Name, callback: (payload: LogbookEvents[Name]) => void): Unsubscribe;
+  }
+  interface LogbookEvents {
+    "finding.created": Finding;
+    "finding.updated": Finding;
+    "finding.deleted": { id: ID };
+    "finding.linked": { finding_id: ID; id: ID };
+    "finding.unlinked": { finding_id: ID; id: ID };
+    "finding.retest.created": FindingRetest;
+    "finding.retest.updated": FindingRetest;
+    "finding.retest.deleted": { finding_id: ID; id: ID };
+    "finding.retest.linked": { finding_id: ID; retest_id: ID; id: ID };
+    "finding.retest.unlinked": { finding_id: ID; retest_id: ID; id: ID };
+    "test_case.created": TestCase;
+    "test_case.updated": TestCase;
+    "test_case.deleted": { id: ID };
+    "test_case.linked": { test_case_id: ID; id: ID };
+    "test_case.unlinked": { test_case_id: ID; id: ID };
+    "artifact.created": Artifact;
+    "artifact.deleted": { id: ID };
   }
   type RetestStatus = "Fixed" | "Partial" | "Vulnerable";
   interface FindingFields {
@@ -612,6 +681,16 @@ declare namespace Marasi {
     rename_entry(launchpad_id: ID, request_id: ID, name: string): Promise<void>;
     /** Moves entries, or puts them in another order. Gives their ids in the new one. */
     move_entries(launchpad_id: ID, options: MoveOptions): Promise<ID[]>;
+    on<Name extends keyof LaunchpadEvents>(event: Name, callback: (payload: LaunchpadEvents[Name]) => void): Unsubscribe;
+  }
+  interface LaunchpadEvents {
+    created: LaunchpadSummary;
+    updated: LaunchpadSummary;
+    deleted: { id: ID };
+    linked: { launchpad_id: ID; request_id: ID };
+    unlinked: { launchpad_id: ID; request_id: ID };
+    entry_renamed: { launchpad_id: ID; request_id: ID; name: string };
+    entries_moved: { source_launchpad_id: ID; target_launchpad_id: ID; request_ids: ID[] };
   }
   interface LaunchpadGetOptions {
     query?: string;

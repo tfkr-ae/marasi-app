@@ -15,7 +15,7 @@ import { entryMenuFor } from "../launchpad/entryMenu.js";
 import { launchpadMenuFor } from "../launchpad/launchpadMenu.js";
 import { menuFor } from "../ledger/rowMenu.js";
 import { pairMenuFor } from "../logbook/pairMenu.js";
-import { createFollower, toResult } from "./openTarget.js";
+import { createFollower, toInterfaceOpenTarget, toResult } from "./openTarget.js";
 import { runAction } from "./runAction.js";
 
 const ID = "0190a000-0000-7000-8000-000000000001";
@@ -67,7 +67,7 @@ async function setup({ answer = () => ({}), routes = {}, confirm, interfacesList
   };
   const interfaces = writable(interfacesList);
   const focus = createInterfaceFocus();
-  const follow = createFollower({ client, goto, ledger, logbook, toastStore, interfaces, focus });
+  const follow = createFollower({ client, goto, ledger, logbook, toastStore, modalStore, extensions, interfaces, focus });
   const run = (action, selection) =>
     runAction(
       { extension: { id: "auto", name: "Auto", digest: "d1" }, action: { id: "mark", label: "Mark", on: "pair", route: "mark", ...action } },
@@ -83,7 +83,7 @@ async function setup({ answer = () => ({}), routes = {}, confirm, interfacesList
       },
     );
   const said = () => toasts.map((t) => (t.action ? `${t.message} [${t.action.label}]` : t.message));
-  return { marasi, client, extensions, path, modals, asked, sent, went, toasts, closed, said, run, interfaces, focus };
+  return { marasi, client, extensions, path, modals, asked, sent, went, toasts, closed, said, run, follow, interfaces, focus };
 }
 
 const row = (n) => ({ id: `p${n}` });
@@ -322,4 +322,84 @@ test("a refusal shows the extension's own message, else why Marasi refused", asy
     await run({}, { ids: ["a"] });
     assert.deepEqual(said(), [text]);
   }
+});
+
+test("toInterfaceOpenTarget accepts rig_settings and messages while rejecting interface", () => {
+  assert.deepEqual(toInterfaceOpenTarget({ type: "rig_settings" }), { type: "rig_settings" });
+  assert.deepEqual(toInterfaceOpenTarget({ type: "messages", id: ID.toUpperCase() }), { type: "messages", id: ID });
+  assert.deepEqual(toInterfaceOpenTarget({ type: "pair", id: ID }), { type: "pair", id: ID });
+  for (const bad of [
+    { type: "interface" },
+    { type: "interface", focus: "x" },
+    { type: "rig_settings", id: ID },
+    { type: "messages", id: "bad" },
+    { type: "messages", id: ID, extra: true },
+  ]) {
+    assert.equal(toInterfaceOpenTarget(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("createFollower opens rig_settings on /extensions and messages in WebsocketStream modal", async () => {
+  const triggered = [];
+  const modalStore = { trigger: (modal) => triggered.push(modal) };
+  const routes = {
+    [`GET /traffic/${ID}`]: {
+      id: ID,
+      number: 9,
+      request: { scheme: "https", method: "GET", host: "ws.test", path: "/live", raw: "" },
+      response: { status: "101 Switching Protocols", status_code: 101, content_type: "websocket", length: "0", raw: "" },
+      metadata: { protocol: "websocket", "websocket.state": "open" },
+      streamed: null,
+    },
+  };
+  const ctx = await setup({ routes });
+  const follow = createFollower({
+    client: ctx.client,
+    goto: async (to) => void ctx.went.push(to),
+    ledger: { goToNumber: async () => null, selectPair: () => {}, setQueryText: () => {}, runQuery: () => {} },
+    logbook: { reload: async () => {}, open: () => {} },
+    toastStore: { trigger: (t) => `t${ctx.toasts.push(t)}`, close: () => {} },
+    modalStore,
+    extensions: ctx.extensions,
+    interfaces: ctx.interfaces,
+    focus: ctx.focus,
+  });
+
+  // rig_settings selects the rig on the settings tab and navigates to /extensions.
+  assert.equal(await follow({ type: "rig_settings" }, () => true, { rigId: "auto" }), true);
+  assert.deepEqual(ctx.went, ["/extensions"]);
+  assert.equal(get(ctx.extensions).selected?.id, "auto");
+  assert.equal(get(ctx.extensions).tab, "settings");
+
+  // messages opens the Messages modal for a WebSocket pair.
+  assert.equal(await follow({ type: "messages", id: ID }, () => true, { rigId: "auto" }), true);
+  assert.equal(triggered.length, 1);
+  assert.equal(triggered[0].component, "WebsocketStream");
+
+  // Plain HTTP pair without WebSocket/stream toasts instead of opening a broken modal.
+  const plainCtx = await setup({
+    routes: {
+      [`GET /traffic/${ID}`]: {
+        id: ID,
+        number: 1,
+        request: { scheme: "https", method: "GET", host: "api.test", path: "/", raw: "" },
+        response: { status: "200 OK", status_code: 200, content_type: "text/plain", length: "2", raw: "" },
+        metadata: {},
+        streamed: null,
+      },
+    },
+  });
+  const plainTriggered = [];
+  const plainFollow = createFollower({
+    client: plainCtx.client,
+    goto: async () => {},
+    ledger: {},
+    logbook: {},
+    toastStore: { trigger: (t) => `t${plainCtx.toasts.push(t)}`, close: () => {} },
+    modalStore: { trigger: (m) => plainTriggered.push(m) },
+    extensions: plainCtx.extensions,
+  });
+  await plainFollow({ type: "messages", id: ID }, () => true);
+  assert.equal(plainTriggered.length, 0);
+  assert.deepEqual(plainCtx.said(), ["Pair has no messages"]);
 });

@@ -1,6 +1,7 @@
 // Findings, retests, test cases and their artifacts. Marasi's Lua API names
 // the methods, arguments and results.
 import { fields, FILE, filled, id, listOf, number, string } from "../arguments.js";
+import { refuse } from "../refusal.js";
 import { send } from "../request.js";
 import { toArtifact, toFullRecord, toFullRetest, toRecord, toRetest } from "../shapes.js";
 
@@ -53,6 +54,26 @@ function operationsOf(kind, { path, checks }) {
 const retestsAt = (finding) => `/finding/${id(finding, "finding_id")}/retest`;
 const retestAt = (finding, retest) => `${retestsAt(finding)}/${id(retest, "retest_id")}`;
 
+const EVENTS = new Map([
+  ["finding.created", "finding.created"],
+  ["finding.updated", "finding.updated"],
+  ["finding.deleted", "finding.deleted"],
+  ["finding.linked", "finding.linked"],
+  ["finding.unlinked", "finding.unlinked"],
+  ["finding.retest.created", "finding.retest.created"],
+  ["finding.retest.updated", "finding.retest.updated"],
+  ["finding.retest.deleted", "finding.retest.deleted"],
+  ["finding.retest.linked", "finding.retest.linked"],
+  ["finding.retest.unlinked", "finding.retest.unlinked"],
+  ["test_case.created", "test-case.created"],
+  ["test_case.updated", "test-case.updated"],
+  ["test_case.deleted", "test-case.deleted"],
+  ["test_case.linked", "test-case.linked"],
+  ["test_case.unlinked", "test-case.unlinked"],
+  ["artifact.created", "artifact.created"],
+  ["artifact.deleted", "artifact.deleted"],
+]);
+
 export const logbook = {
   operations: {
     ...operationsOf("finding", RECORDS.finding),
@@ -78,5 +99,14 @@ export const logbook = {
       return { ...toArtifact(meta), data };
     }),
     "logbook.delete_artifact": write(async (mount, artifact) => void (await send(mount, "DELETE", `/artifact/${id(artifact, "id")}`))),
+  },
+  sources: {
+    logbook: {
+      permission: READ,
+      listen(mount, name, forward) {
+        if (!EVENTS.has(name)) throw refuse("unknown_event", `logbook has no event ${name}, only: ${[...EVENTS.keys()].join(", ")}`);
+        return mount.app.service.on(EVENTS.get(name), forward);
+      },
+    },
   },
 };

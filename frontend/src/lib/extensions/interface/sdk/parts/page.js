@@ -30,7 +30,7 @@ export const page = (link, win) => {
     ui: {
       /** Shows a toast. `kind` is "neutral" (the default), "success", "warning" or "error". */
       toast: (message, kind) => link.request("ui.toast", message, kind),
-      /** Goes to `{type, id}` of a pair, finding, test_case or launchpad, or `{type: "query", query}`. Needs ui:navigate. */
+      /** Goes to `{type, id}` of a pair, finding, test_case, launchpad or messages, `{type: "query", query}`, or `{type: "rig_settings"}`. Needs ui:navigate. */
       open: (target) => link.request("ui.open", target),
       /** Copies a text, straight after a click or key press. */
       copy: (text) => link.request("ui.copy", text),
@@ -40,8 +40,16 @@ export const page = (link, win) => {
       open_file: (options) => link.request("ui.open_file", options),
       /** Shows a native confirmation modal prefixed with the rig's name, straight after a click or key press. */
       confirm: (options) => link.request("ui.confirm", options),
+      /** Opens Marasi App's native traffic pair picker, straight after a click or key press. Needs traffic:read. */
+      pick_pairs: (options) => link.request("ui.pick_pairs", options),
+      /** Sends bytes or text into a new CyberChef recipe and opens CyberChef, straight after a click or key press. Needs ui:navigate. */
+      send_to_cyberchef: (data, options) => link.request("ui.send_to_cyberchef", data, options),
       /** Prettifies an HTTP message or code body off-thread using Marasi App's formatters. */
       prettify: (text, options) => link.request("ui.prettify", text, options),
+      /** Registers page-scoped ⌘K commands for this rig's interface (max 32). Empty array clears them. */
+      set_commands: (commands) => link.request("ui.set_commands", commands),
+      /** Runs `callback` when the researcher chooses one of this interface's page-scoped ⌘K commands. */
+      on_command: (callback) => link.listen("ui", "command", callback),
       /** Runs `callback` when an action or notification opens this interface with a `focus` value. */
       on_focus: (callback) => link.listen("ui", "focus", callback),
       /** Sets or clears this rig's rail tile badge (`null` or `{}` clears). */

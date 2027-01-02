@@ -2,9 +2,13 @@
 // navigation, copying, saving and links. What leaves the app goes to a log
 // (t.outside).
 import assert from "node:assert/strict";
+import http from "node:http";
 
 const EXAMPLE = "Interface Example";
 const HOSTILE = "Interface Hostile";
+const MOD = process.platform === "darwin" ? "meta" : "ctrl";
+const K = { key: "k", code: "KeyK", keyCode: 75 };
+const ESC = { key: "Escape", code: "Escape", keyCode: 27 };
 
 export default async function (t, report) {
   const { page } = t;
@@ -324,6 +328,120 @@ return {
     await t.click("#ledgerSources [data-source=rig] input");
     await t.until("rig request shown again in Ledger", () => page.evaluate(`document.body.innerText.includes("/rig-probe")`));
     await t.click("#ledgerHiddenButton");
+  });
+
+  await report.check("page-scoped ⌘K commands, native pair picker, CyberChef handoff, and rig_settings/messages open targets work end to end", async () => {
+    // Capture a plain HTTP pair and a WebSocket pair for pair picker & messages modal checks.
+    const server = http.createServer((req, res) => {
+      if (req.url === "/sse") {
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        res.end("data: hello\n\n");
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address();
+    const hit = (path) =>
+      new Promise((resolve, reject) => {
+        http
+          .get({ host: "127.0.0.1", port: t.proxyPort, path: `http://127.0.0.1:${port}${path}`, headers: { Host: `127.0.0.1:${port}` } }, (res) => res.resume().on("end", resolve))
+          .on("error", reject);
+      });
+    try {
+      await hit("/picker-alpha");
+      await hit("/sse");
+
+      await visit("Example", EXAMPLE);
+
+      const uncovered = () =>
+        page.waitFor(
+          `!document.querySelector(".modal-backdrop, dialog[open]") && !document.querySelector("[data-testid=interface-frame]")?.closest("[inert]") && getComputedStyle([...document.querySelectorAll("[data-testid=interface-frame]")].find((e) => e.getClientRects().length)?.querySelector("iframe") ?? document.body).pointerEvents !== "none"`,
+        );
+
+      // 1. Page-scoped ⌘K commands: register, verify plain-text escaping + group badge, invoke, and clear.
+      await uncovered();
+      await press("commands");
+      await says("commands: null");
+      await page.evaluate(`window.focus(); document.activeElement?.blur?.()`);
+      await page.press(K, [MOD]);
+      await t.shows("dialog[open]", "Run <b>Example</b> Check");
+      const cmdCheck = await page.evaluate(`({
+        hasBold: Boolean(document.querySelector("dialog[open] b")),
+        hasChecksChip: document.querySelector("dialog[open]").textContent.includes("Checks"),
+        hasReset: document.querySelector("dialog[open]").textContent.includes("Reset View"),
+      })`);
+      assert.deepEqual(cmdCheck, { hasBold: false, hasChecksChip: true, hasReset: true });
+      await t.click("dialog[open] button", "Run <b>Example</b> Check");
+      await t.gone("dialog[open]");
+      await t.until("command callback fired", async () => (await t.inside(EXAMPLE, `JSON.stringify(window.commandHistory)`)) === '["run-check"]');
+
+      // Commands are cleared when set_commands([]) is called.
+      await t.inside(EXAMPLE, `marasi.ui.set_commands([])`);
+      await page.evaluate(`window.focus(); document.activeElement?.blur?.()`);
+      await page.press(K, [MOD]);
+      await t.shows("dialog[open]", "Reload Interface");
+      assert.equal(await page.evaluate(`document.querySelector("dialog[open]").textContent.includes("Reset View")`), false);
+      await page.press(ESC);
+      await t.gone("dialog[open]");
+
+      // 2. Native Pair Picker: cancel -> null, single-select -> [summary], multi-select + query -> [summary].
+      await uncovered();
+      await press("pick-pairs");
+      await t.shows("[data-testid=rig-pair-picker-title]", "Interface Example: Pick request");
+      await t.shows("[data-testid=rig-pair-picker-row]", "/picker-alpha");
+      await t.click("[data-testid=rig-pair-picker-cancel]");
+      await t.gone("[data-testid=rig-pair-picker]");
+      await says("pick-pairs: null");
+
+      await uncovered();
+      await press("pick-pairs");
+      await t.shows("[data-testid=rig-pair-picker-row]", "/picker-alpha");
+      await t.click("[data-testid=rig-pair-picker-row]", "/picker-alpha");
+      await t.gone("[data-testid=rig-pair-picker]");
+      await t.until("single pair picked", async () => (await status()).includes("/picker-alpha"));
+
+      await t.inside(EXAMPLE, `window.pickPairsOptions = { multiple: true, query: 'path = "/picker-alpha"', title: "Choose <i>pairs</i>" }`);
+      await uncovered();
+      await press("pick-pairs");
+      await t.shows("[data-testid=rig-pair-picker-title]", "Interface Example: Choose <i>pairs</i>");
+      assert.equal(await page.evaluate(`Boolean(document.querySelector("[data-testid=rig-pair-picker-title] i"))`), false);
+      await t.shows("[data-testid=rig-pair-picker-row]", "/picker-alpha");
+      await t.click("[data-testid=rig-pair-picker-row]", "/picker-alpha");
+      await t.click("[data-testid=rig-pair-picker-confirm]");
+      await t.gone("[data-testid=rig-pair-picker]");
+      await t.until("multi pair picked", async () => (await status()).includes("/picker-alpha"));
+
+      // 3. Deeper ui.open targets: { type: "messages", id } (streamed pair opens MessagesModal, plain HTTP toasts).
+      const [plainId, sseId] = await t.inside(
+        EXAMPLE,
+        `marasi.traffic.list({ limit: 50 }).then(({ items }) => [items.find((i) => i.path === "/picker-alpha")?.id, items.find((i) => i.path === "/sse")?.id])`,
+      );
+      assert.ok(plainId && sseId);
+      await uncovered();
+      await t.inside(EXAMPLE, `marasi.ui.open({ type: "messages", id: ${JSON.stringify(plainId)} })`);
+      await t.shows("[data-testid=toast]", "Pair has no messages");
+      await t.inside(EXAMPLE, `marasi.ui.open({ type: "messages", id: ${JSON.stringify(sseId)} })`);
+      await t.shows(".modal-backdrop .msg-tabs", "Messages");
+      await t.click(".modal-backdrop button[aria-label='Close modal']");
+      await t.gone(".modal-backdrop");
+
+      // 4. { type: "rig_settings" } navigates to /extensions focused on this rig.
+      await uncovered();
+      await press("open-settings");
+      await page.waitFor(`location.pathname.startsWith("/extensions")`);
+      await t.shows("[data-testid=extensions-page]", EXAMPLE);
+
+      // 5. CyberChef handoff creates named recipe and navigates to /cyberchef.
+      await visit("Example", EXAMPLE);
+      await uncovered();
+      await press("cyberchef");
+      await page.waitFor(`location.pathname.startsWith("/cyberchef")`);
+      await t.shows("[role=tablist]", "Example Payload");
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 
   // Last: headless Chrome delivers nothing more to a nested frame after a key.

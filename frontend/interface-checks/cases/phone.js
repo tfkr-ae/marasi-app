@@ -202,4 +202,8 @@ export default async function (t, report) {
       await shoot(`${mode}-panes`);
     }
   });
+  await report.check("send_to_cyberchef is refused with unsupported on phone width", async () => {
+    const code = await inside(`marasi.ui.send_to_cyberchef("hello").then(() => "ok", (err) => err.code)`);
+    assert.equal(code, "unsupported");
+  });
 }

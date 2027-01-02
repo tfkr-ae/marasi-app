@@ -560,6 +560,7 @@
 		UpstreamProxyCA: lazyModal(() => import("../lib/components/UpstreamProxyCAModal.svelte")),
 		UninstallExtension: lazyModal(() => import("../lib/extensions/UninstallModal.svelte")),
 		ApproveExtension: lazyModal(() => import("../lib/extensions/ApprovalModal.svelte")),
+		RigPairPicker: lazyModal(() => import("../lib/extensions/interface/PairPickerModal.svelte")),
 		NewWorkshopRig: lazyModal(() => import("../lib/workshop/NewRigModal.svelte")),
 		CompassRule: lazyModal(() => import("../lib/compass/RuleModal.svelte")),
 		ExportReport: lazyModal(() => import("../lib/logbook/ExportReview.svelte")),

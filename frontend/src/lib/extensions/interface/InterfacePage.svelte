@@ -17,6 +17,7 @@
 	import { openBridge } from "./bridge.js";
 	import { innerDocument, viewDocument } from "./documents.js";
 	import { hostInterface } from "./host.js";
+	import { infoOf } from "./parts/info.js";
 	import { pageColour } from "./placement.js";
 	import { createTerminationRecovery } from "./recovery.js";
 	import { followSlotRect } from "./rehost.js";
@@ -105,7 +106,12 @@
 		const editor = entry.editor ? (await import("virtual:interface-editor")).editor : "";
 		if (mine !== opening || decision !== decided) return;
 		const id = crypto.getRandomValues(new Uint32Array(4)).join("");
-		const inner = innerDocument({ html, sdk, editor, css: entry.styles ? css : "", theme: get(app.theme), key: id });
+		const initialInfo = infoOf({
+			id: entry.id,
+			app,
+			extension: () => get(app.extensions).installed.find((e) => e.id === entry.id) ?? null,
+		});
+		const inner = innerDocument({ html, sdk, editor, css: entry.styles ? css : "", theme: get(app.theme), info: initialInfo, key: id });
 		content = { views, inner: { html: inner, id } };
 	}
 	function show(how) {

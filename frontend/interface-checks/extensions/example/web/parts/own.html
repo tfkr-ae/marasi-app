@@ -43,6 +43,15 @@
     marasi.on_resync(show);
     marasi.ready().then(async () => {
       await show();
+      const summary = [
+        marasi.info.rig_id,
+        marasi.info.package_id,
+        marasi.info.rig_version,
+        marasi.info.api_level,
+        marasi.info.development,
+        marasi.info.project_name,
+      ];
+      section.dataset.info = JSON.stringify(summary);
       marasi.log("The example is ready");
       section.dataset.ready = "";
     });

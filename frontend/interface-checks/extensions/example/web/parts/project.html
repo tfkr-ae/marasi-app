@@ -17,6 +17,9 @@
     };
     marasi.traffic.on("request", count("seen"));
     marasi.documents.on("created", count("saved"));
+    marasi.settings.on_change(() => {});
+    marasi.logbook.on("finding.created", () => {});
+    marasi.launchpad.on("created", () => {});
 
     // Calls `marasi.<space>.<method>`, and shows that it answered.
     async function use(space, method, ...args) {
@@ -28,6 +31,8 @@
     async function tryEverything() {
       list.replaceChildren();
       const label = await use("settings", "get", "label");
+      await use("settings", "get_all");
+      await use("traffic", "highlight_labels");
       const { items } = await use("traffic", "list", { limit: 1 });
       if (!items.length) throw new Error("There is no traffic yet");
       const pair = items[0].id;

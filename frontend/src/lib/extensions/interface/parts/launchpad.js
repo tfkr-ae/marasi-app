@@ -18,6 +18,16 @@ const at = (launchpad) => `/launchpad/${id(launchpad, "id")}`;
 const entry = (launchpad, request) => `${at(launchpad)}/link/${id(request, "request_id")}`;
 const list = async (mount) => (await send(mount, "GET", "/launchpad")).items;
 
+const EVENTS = new Map([
+  ["created", "launchpad.created"],
+  ["updated", "launchpad.updated"],
+  ["deleted", "launchpad.deleted"],
+  ["linked", "launchpad.linked"],
+  ["unlinked", "launchpad.unlinked"],
+  ["entry_renamed", "launchpad.entry_renamed"],
+  ["entries_moved", "launchpad.entries_moved"],
+]);
+
 export const launchpad = {
   operations: {
     "launchpad.list": { permission: READ, run: list },
@@ -61,6 +71,15 @@ export const launchpad = {
         const body = fields(options, MOVE, { required: ["request_ids"] });
         if (!body.request_ids.length) throw refuse("invalid_argument", "request_ids must name at least one");
         return (await send(mount, "POST", path, { body })).request_ids;
+      },
+    },
+  },
+  sources: {
+    launchpad: {
+      permission: READ,
+      listen(mount, name, forward) {
+        if (!EVENTS.has(name)) throw refuse("unknown_event", `launchpad has no event ${name}, only: ${[...EVENTS.keys()].join(", ")}`);
+        return mount.app.service.on(EVENTS.get(name), forward);
       },
     },
   },

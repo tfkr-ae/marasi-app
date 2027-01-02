@@ -22,8 +22,9 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 const PAIR = { type: "pair", id: "0190b5c0-0000-7000-8000-000000000001" };
 
 // The app's page: what it was asked to do, in `did`.
-async function openOnPage({ used = true, shown = true, follow, ...options } = {}) {
+async function openOnPage({ used = true, shown = true, chefShown = true, follow, ...options } = {}) {
   const did = [];
+  const chef = writable(chefShown);
   const queue = (what) => {
     const { subscribe, update } = writable([]);
     let ids = 0;
@@ -37,23 +38,25 @@ async function openOnPage({ used = true, shown = true, follow, ...options } = {}
         return id;
       },
       close(id) {
-        const closing = get({ subscribe }).find((item) => item.id === id);
-        update((items) => items.filter((item) => item.id !== id));
-        closing?.callback?.({ id, status: "closed" });
+        const closing = id === undefined ? get({ subscribe })[0] : get({ subscribe }).find((item) => item.id === id);
+        update((items) => (id === undefined ? items.slice(1) : items.filter((item) => item.id !== id)));
+        closing?.callback?.({ id: closing?.id, status: "closed" });
       },
     };
   };
   const page = {
     toastStore: queue("toast"),
     modalStore: queue("modal"),
-    followerFor: (toasts) => async (open, still) => (follow ? follow(open, still, toasts) : still() && Boolean(did.push(["open", open]))),
+    followerFor: (toasts, modals) => async (open, still, opts) => (follow ? follow(open, still, toasts, modals, opts) : still() && Boolean(did.push(["open", open, opts]))),
     copyText: async (text) => void did.push(["copy", text]),
     saveFile: async (...args) => (did.push(["save", ...args]), "/home/r/a.txt"),
     openFile: async (...args) => (did.push(["open_file", ...args]), { name: "rules.json", content_base64: Buffer.from('{"ok":true}').toString("base64") }),
     openLink: async (address) => void did.push(["link", address]),
     prettify: fakePrettify,
+    chefShown: chef,
+    sendToCyberChef: async (text, _toasts, opts) => void did.push(["cyberchef", text, opts]),
   };
-  const now = { used, shown };
+  const now = { used, shown, chef };
   const kit = await openInterface({ app: { page }, isShown: () => now.shown, wasUsed: async () => now.used, ...options });
   await kit.marasi.ready();
   return { ...kit, did, page, now, toasts: () => get(page.toastStore).map(({ message }) => message) };
@@ -99,14 +102,30 @@ timed("an interface has one toast at a time, the newest, and going nowhere count
   }
 });
 
-test("open goes to the five targets, with ui:navigate, only while the interface shows", async (t) => {
+test("open goes to the supported targets, with ui:navigate, only while the interface shows", async (t) => {
   const kit = await openOnPage({ permissions: ["ui:navigate"] });
   t.after(kit.close);
-  for (const target of [PAIR, { type: "query", query: "status:500" }]) await kit.marasi.ui.open(target);
+  const MESSAGES = { type: "messages", id: PAIR.id };
+  const RIG_SETTINGS = { type: "rig_settings" };
+  for (const target of [PAIR, { type: "query", query: "status:500" }, RIG_SETTINGS, MESSAGES]) await kit.marasi.ui.open(target);
   const gone = kit.did.splice(0);
-  assert.deepEqual(gone, [["open", PAIR], ["open", { type: "query", query: "status:500" }]]);
-  for (const target of [{ type: "url", url: "https://example.com" }, { type: "pair", id: "../x" }, { type: "interface" }, { type: "interface", focus: "x" }, null]) {
-    assert.equal((await refusalOf(kit.marasi.ui.open(target))).code, "invalid_argument");
+  assert.deepEqual(gone, [
+    ["open", PAIR, { rigId: "archive" }],
+    ["open", { type: "query", query: "status:500" }, { rigId: "archive" }],
+    ["open", RIG_SETTINGS, { rigId: "archive" }],
+    ["open", MESSAGES, { rigId: "archive" }],
+  ]);
+  for (const target of [
+    { type: "url", url: "https://example.com" },
+    { type: "pair", id: "../x" },
+    { type: "interface" },
+    { type: "interface", focus: "x" },
+    { type: "rig_settings", id: PAIR.id },
+    { type: "messages", id: "not-a-uuid" },
+    { type: "messages", id: PAIR.id, extra: 1 },
+    null,
+  ]) {
+    assert.equal((await refusalOf(kit.marasi.ui.open(target))).code, "invalid_argument", JSON.stringify(target));
   }
   kit.page.modalStore.trigger({ component: "ApproveExtension" });
   kit.did.length = 0;
@@ -389,4 +408,140 @@ test("ui.set_badge validates inputs, updates the badge store, and clears on null
   for (const bad of [{ count: -1 }, { count: 1.5 }, { count: "3" }, { dot: "yes" }, { tone: "loud" }, { extra: 1 }, "3", []]) {
     assert.equal((await refusalOf(kit.marasi.ui.set_badge(bad))).code, "invalid_argument", JSON.stringify(bad));
   }
+});
+
+test("ui.set_commands and ui.on_command validate, sanitize, invoke, and clear on close", async (t) => {
+  const kit = await openOnPage();
+  t.after(kit.close);
+
+  await kit.marasi.ui.set_commands([
+    { id: "run-diff", label: "Compare <b>selected</b>", description: "Diff two\trequests", group: "Compare" },
+    { id: "clear", label: "Clear queue" },
+  ]);
+  assert.deepEqual(get(kit.commands), {
+    archive: [
+      { id: "run-diff", label: "Compare <b>selected</b>", description: "Diff two requests", group: "Compare" },
+      { id: "clear", label: "Clear queue", description: "", group: "" },
+    ],
+  });
+
+  const invoked = [];
+  const off = kit.marasi.ui.on_command((id) => invoked.push(id));
+  await kit.marasi.log("in order");
+  kit.commands.invoke("archive", "run-diff");
+  await kit.marasi.log("in order");
+  await settled();
+  assert.deepEqual(invoked, ["run-diff"]);
+
+  off();
+  await kit.marasi.log("in order");
+  kit.commands.invoke("archive", "clear");
+  await kit.marasi.log("in order");
+  await settled();
+  assert.deepEqual(invoked, ["run-diff"]);
+
+  // Validation: array required, max 32, unique ids, non-empty id & label.
+  for (const bad of [
+    null,
+    "run",
+    [{ id: "a" }],
+    [{ label: "A" }],
+    [{ id: "   ", label: "A" }],
+    [{ id: "a", label: "A" }, { id: "a", label: "B" }],
+    [{ id: "a", label: "A", extra: 1 }],
+    Array.from({ length: 33 }, (_, i) => ({ id: `c${i}`, label: `Cmd ${i}` })),
+  ]) {
+    assert.equal((await refusalOf(kit.marasi.ui.set_commands(bad))).code, "invalid_argument");
+  }
+
+  // Empty array clears; bridge close also clears.
+  await kit.marasi.ui.set_commands([]);
+  assert.deepEqual(get(kit.commands), {});
+
+  await kit.marasi.ui.set_commands([{ id: "stay", label: "Stay" }]);
+  assert.equal(get(kit.commands).archive.length, 1);
+  kit.close();
+  assert.deepEqual(get(kit.commands), {});
+});
+
+test("ui.pick_pairs gates on traffic:read and click, opens RigPairPicker, and resolves picked summaries or null", async (t) => {
+  const kit = await openOnPage({ permissions: ["traffic:read"] });
+  t.after(kit.close);
+
+  const sample = [{ id: PAIR.id, number: 1, method: "GET", host: "example.com", path: "/" }];
+  const pending = kit.marasi.ui.pick_pairs({ multiple: true, query: 'host = "api"', title: "Choose pairs" });
+  await kit.marasi.log("in order");
+  const modal = get(kit.page.modalStore)[0];
+  assert.equal(modal.component, "RigPairPicker");
+  assert.deepEqual(modal.meta, {
+    rigPairPicker: "archive",
+    title: "Archive: Choose pairs",
+    multiple: true,
+    query: 'host = "api"',
+  });
+  modal.response(sample);
+  kit.page.modalStore.close(modal.id);
+  assert.deepEqual(await pending, sample);
+
+  // Cancel / closing the modal queue without a response resolves null.
+  kit.did.length = 0;
+  const cancelled = kit.marasi.ui.pick_pairs();
+  await kit.marasi.log("in order");
+  const modal2 = get(kit.page.modalStore)[0];
+  assert.equal(modal2.meta.title, "Archive: Pick a pair");
+  assert.equal(modal2.meta.multiple, false);
+  kit.page.modalStore.close(modal2.id);
+  assert.equal(await cancelled, null);
+
+  // Busy when another modal is open.
+  kit.page.modalStore.trigger({ component: "ApproveExtension" });
+  assert.equal((await refusalOf(kit.marasi.ui.pick_pairs())).code, "busy");
+  kit.page.modalStore.update(() => []);
+
+  // Requires user activation.
+  kit.now.used = false;
+  assert.equal((await refusalOf(kit.marasi.ui.pick_pairs())).code, "needs_click");
+  kit.now.used = true;
+
+  // Requires traffic:read.
+  kit.summary.permissions = [];
+  await kit.extensions.reload();
+  assert.equal((await refusalOf(kit.marasi.ui.pick_pairs())).code, "permission_denied");
+});
+
+test("ui.send_to_cyberchef requires ui:navigate, click, and chefShown, and forwards string or bytes with optional name", async (t) => {
+  const kit = await openOnPage({ permissions: ["ui:navigate"] });
+  t.after(kit.close);
+
+  await kit.marasi.ui.send_to_cyberchef("eyJhbGciOiJIUzI1NiJ9", { name: "JWT Header" });
+  await kit.marasi.ui.send_to_cyberchef(new Uint8Array([0x68, 0x69]));
+  assert.deepEqual(kit.did, [
+    ["cyberchef", "eyJhbGciOiJIUzI1NiJ9", { name: "JWT Header" }],
+    ["cyberchef", "hi", {}],
+  ]);
+
+  // Refused with unsupported on phone width where chefShown is false.
+  kit.now.chef.set(false);
+  assert.equal((await refusalOf(kit.marasi.ui.send_to_cyberchef("abc"))).code, "unsupported");
+  kit.now.chef.set(true);
+
+  // Requires user activation.
+  kit.now.used = false;
+  assert.equal((await refusalOf(kit.marasi.ui.send_to_cyberchef("abc"))).code, "needs_click");
+  kit.now.used = true;
+
+  // Busy when modal is open.
+  kit.page.modalStore.trigger({ component: "ApproveExtension" });
+  assert.equal((await refusalOf(kit.marasi.ui.send_to_cyberchef("abc"))).code, "busy");
+  kit.page.modalStore.update(() => []);
+
+  // Invalid args / size limit.
+  assert.equal((await refusalOf(kit.marasi.ui.send_to_cyberchef(123))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.ui.send_to_cyberchef("abc", { name: "   " }))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.ui.send_to_cyberchef(new Uint8Array(5 * 1024 * 1024 + 1)))).code, "too_large");
+
+  // Requires ui:navigate.
+  kit.summary.permissions = [];
+  await kit.extensions.reload();
+  assert.equal((await refusalOf(kit.marasi.ui.send_to_cyberchef("abc"))).code, "permission_denied");
 });

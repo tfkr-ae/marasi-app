@@ -15,6 +15,32 @@ const TSC = fileURLToPath(new URL("../../node_modules/typescript/bin/tsc", impor
 const EVENTS = {
   traffic: ["request", "response", "changed", "metadata.updated", "note.updated", "note.deleted"],
   documents: ["created", "updated", "deleted", "attachment.created", "attachment.deleted"],
+  logbook: [
+    "finding.created",
+    "finding.updated",
+    "finding.deleted",
+    "finding.linked",
+    "finding.unlinked",
+    "finding.retest.created",
+    "finding.retest.updated",
+    "finding.retest.deleted",
+    "finding.retest.linked",
+    "finding.retest.unlinked",
+    "test_case.created",
+    "test_case.updated",
+    "test_case.deleted",
+    "test_case.linked",
+    "test_case.unlinked",
+    "artifact.created",
+    "artifact.deleted",
+  ],
+  launchpad: ["created", "updated", "deleted", "linked", "unlinked", "entry_renamed", "entries_moved"],
+};
+const EVENT_TYPES = {
+  traffic: "TrafficEvents",
+  documents: "DocumentEvents",
+  logbook: "LogbookEvents",
+  launchpad: "LaunchpadEvents",
 };
 const SPACES = ["settings", "documents", "traffic", "logbook", "launchpad", "scope", "waypoints"];
 
@@ -23,7 +49,7 @@ const RECORDER = `
   window.answers = [];
   window.events = [];
   const real = window.marasi;
-  const noting = (space) => new Proxy({}, { get: (_, name) => name === "on" ? real[space].on : async (...args) => {
+  const noting = (space) => new Proxy({}, { get: (_, name) => name === "on" || name === "on_change" ? real[space][name] : async (...args) => {
     const value = await real[space][name](...args);
     answers.push([space, name, value]);
     return value;
@@ -61,7 +87,7 @@ export default async function (t, report) {
     const missing = `${JSON.stringify(Object.entries(EVENTS).flatMap(([space, names]) => names.map((name) => [space, name])))}.filter(([space, name]) => !events.some((e) => e[0] === space && e[1] === name)).join(" ")`;
     await t.until("every event", async () => (await t.inside(TITLE, missing)) === "");
 
-    const [answers, events, theme] = JSON.parse(await t.inside(TITLE, plain("[answers, events, marasi.ui.theme]")));
+    const [answers, events, theme, info] = JSON.parse(await t.inside(TITLE, plain("[answers, events, marasi.ui.theme, { ...marasi.info }]")));
     /** What the compiler says of `lines` over the types, "" for nothing. */
     const compile = (name, lines) => {
       const folder = t.folder(name, { "answers.ts": lines.join("\n"), "marasi.d.ts": fs.readFileSync(TYPES, "utf8") });
@@ -71,8 +97,9 @@ export default async function (t, report) {
       // One with nothing to say answers null.
       "type Answer<Method extends (...args: any) => any> = [Awaited<ReturnType<Method>>] extends [void] ? null : Awaited<ReturnType<Method>>;",
       ...answers.map(([space, name, value], i) => `const a${i}: Answer<Marasi.SDK["${space}"]["${name}"]> = ${asCode(value)};`),
-      ...events.map(([space, name, value], i) => `const e${i}: Marasi.${space === "traffic" ? "TrafficEvents" : "DocumentEvents"}["${name}"] = ${asCode(value)};`),
+      ...events.map(([space, name, value], i) => `const e${i}: Marasi.${EVENT_TYPES[space]}["${name}"] = ${asCode(value)};`),
       `const theme: Marasi.Theme = ${asCode(theme)};`,
+      `const info: Marasi.RigInfo = ${asCode(info)};`,
     ];
     await report.check("every answer and event has its type's fields, and no other", async () => {
       assert.ok(answers.length > 40, `${answers.length} answers`);

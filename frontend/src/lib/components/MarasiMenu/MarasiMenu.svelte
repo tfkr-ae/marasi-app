@@ -367,6 +367,8 @@
 							<span class="block truncate text-sm">
 								{#if tag}<span class="mr-1 px-1.5 py-px text-2xs font-semibold {groupTone(tag).chip}"
 										>{tag.label}</span
+									>{:else if row.badge}<span class="mr-1 px-1.5 py-px text-2xs font-semibold {NEUTRAL_TONE.chip}"
+										>{row.badge}</span
 									>{/if}
 								{row.name}
 							</span>

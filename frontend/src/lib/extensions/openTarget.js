@@ -2,10 +2,11 @@
 // `notify` event, asks to show. actions.js binds it to the app. Plain
 // functions over their dependencies, so they load under node.
 import { get } from "svelte/store";
+import { canOpenPairMessages, messagesModal } from "../messages/open.js";
 import { isSuperseded } from "../service/errors.js";
 import { openPair } from "../serviceLog.js";
 import { TARGET_KINDS } from "../../stores/createLogbookStore.js";
-import { orNull, NO_BODIES } from "../../stores/trafficApi.js";
+import { orNull, NO_BODIES, toDetails } from "../../stores/trafficApi.js";
 import { toastError, toastWarning } from "../toasts.js";
 import { interfacePath } from "./interface/route.js";
 
@@ -50,15 +51,35 @@ export function toResult(value) {
 }
 
 /**
+ * Validates `target` passed to `marasi.ui.open`. Accepts the shared pair,
+ * finding, test_case, launchpad and query targets plus the interface-only
+ * `rig_settings` and `messages` targets, while rejecting `interface`.
+ */
+export function toInterfaceOpenTarget(raw) {
+  if (!isPlain(raw)) return null;
+  if (raw.type === "rig_settings") {
+    return Object.keys(raw).every((key) => key === "type") ? { type: "rig_settings" } : null;
+  }
+  if (raw.type === "messages") {
+    const keys = Object.keys(raw);
+    if (!keys.every((key) => key === "type" || key === "id")) return null;
+    return typeof raw.id === "string" && UUID.test(raw.id) ? { type: "messages", id: raw.id.toLowerCase() } : null;
+  }
+  const { open } = toResult({ open: raw });
+  return open && open.type !== "interface" ? open : null;
+}
+
+/**
  * Returns `follow(open, still, options)`, which goes to `open` (toResult's)
  * or says that it is not found. `still` is asked just before leaving the page:
  * a false answer goes nowhere. Resolves to false only then.
  *
  * `client` is the service client, `goto(path)` changes page, `ledger` and
- * `logbook` are those stores, `interfaces` is `extensionInterfaces` (empty
- * when disabled on iOS), and `focus` is `interfaceFocus`.
+ * `logbook` are those stores, `extensions` is `extensionsStore`, `modalStore`
+ * opens overlay modals (`messages`), `interfaces` is `extensionInterfaces`
+ * (empty when disabled on iOS), and `focus` is `interfaceFocus`.
  */
-export function createFollower({ client, goto, ledger, logbook, toastStore, interfaces, focus }) {
+export function createFollower({ client, goto, ledger, logbook, toastStore, modalStore, extensions, interfaces, focus }) {
   const gone = (type) => toastWarning(toastStore, `${NOUNS[type]} not found`);
 
   async function go(open, still, { rigId } = {}) {
@@ -69,6 +90,29 @@ export function createFollower({ client, goto, ledger, logbook, toastStore, inte
       if (!still()) return false;
       if (open.focus) focus?.deliver(rigId, open.focus);
       await goto(interfacePath(rigId));
+      return true;
+    }
+    if (type === "rig_settings") {
+      if (!rigId || !extensions) return true;
+      if (!still()) return false;
+      extensions.select(rigId, "settings");
+      await goto("/extensions");
+      return true;
+    }
+    if (type === "messages") {
+      const link = client.bind();
+      const found = await orNull(link.get(`/traffic/${id}`));
+      if (!still()) return false;
+      if (!found) {
+        toastWarning(toastStore, "Pair not found");
+        return true;
+      }
+      const details = toDetails(found);
+      if (!canOpenPairMessages(details)) {
+        toastWarning(toastStore, "Pair has no messages");
+        return true;
+      }
+      modalStore?.trigger(messagesModal(id, { details }));
       return true;
     }
     if (type === "query") {
