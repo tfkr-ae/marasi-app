@@ -8,12 +8,15 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { attachWebSocketEcho, captureGet, captureWebSocket } from "../wsStream.js";
 
 const TITLE = "Types";
 const TYPES = fileURLToPath(new URL("../../src/lib/extensions/interface/sdk/marasi.d.ts", import.meta.url));
 const TSC = fileURLToPath(new URL("../../node_modules/typescript/bin/tsc", import.meta.url));
 const EVENTS = {
   traffic: ["request", "response", "changed", "metadata.updated", "note.updated", "note.deleted"],
+  websocket: ["opened", "message", "closed"],
+  streams: ["message"],
   documents: ["created", "updated", "deleted", "attachment.created", "attachment.deleted"],
   logbook: [
     "finding.created",
@@ -38,11 +41,13 @@ const EVENTS = {
 };
 const EVENT_TYPES = {
   traffic: "TrafficEvents",
+  websocket: "WebSocketEvents",
+  streams: "StreamEvents",
   documents: "DocumentEvents",
   logbook: "LogbookEvents",
   launchpad: "LaunchpadEvents",
 };
-const SPACES = ["settings", "documents", "traffic", "logbook", "launchpad", "scope", "waypoints"];
+const SPACES = ["settings", "documents", "traffic", "websocket", "streams", "logbook", "launchpad", "scope", "waypoints"];
 
 /** Notes each answer, and each event, before the example's part gets it. */
 const RECORDER = `
@@ -62,13 +67,18 @@ const plain = (what) => `JSON.stringify(${what}, (key, value) => value instanceo
 const asCode = (value) => JSON.stringify(value).replaceAll('"bytes!"', "new Uint8Array()");
 
 export default async function (t, report) {
-  const server = http.createServer((req, res) => res.writeHead(200, { "Content-Type": "text/plain" }).end("hello"));
+  const server = http.createServer((req, res) => {
+    if (req.url === "/sse") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.end("data: hello stream\n\n");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/plain" }).end("hello");
+  });
+  attachWebSocketEcho(server, Buffer.from("server bytes"));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
-  const capture = () =>
-    new Promise((resolve, reject) => {
-      http.get({ host: "127.0.0.1", port: t.proxyPort, path: `http://127.0.0.1:${port}/`, headers: { Host: `127.0.0.1:${port}` } }, (res) => res.resume().on("end", resolve)).on("error", reject);
-    });
+  const capture = () => captureGet(t.proxyPort, port, "/");
   try {
     const example = t.folder("example");
     const manifest = JSON.parse(fs.readFileSync(path.join(example, "manifest.json"), "utf8"));
@@ -77,8 +87,15 @@ export default async function (t, report) {
     await t.install(t.folder("types", { "manifest.json": JSON.stringify({ ...manifest, id: "tfkr/interface-types", name: TITLE }), "assets/web/index.html": `<!doctype html><title>${TITLE}</title><script>${RECORDER}</script>${part}` }));
     await t.click("[data-testid=interface-tile]", manifest.clients["marasi-app"].rail.label);
     await t.until("the interface", () => t.inside(TITLE, "marasi.ready().then(() => true)"));
+    await captureWebSocket(t.proxyPort, port, "/ws", "hello ws");
+    await captureGet(t.proxyPort, port, "/sse");
     await capture();
-    await t.until("the response", () => t.inside(TITLE, `events.some(([, name]) => name === "response")`));
+    await t.until("all captured traffic, websocket and stream events", () =>
+      t.inside(
+        TITLE,
+        `events.some(([s, n]) => s === "traffic" && n === "response") && events.some(([s, n]) => s === "websocket" && n === "closed") && events.some(([s, n]) => s === "websocket" && n === "message") && events.some(([s, n]) => s === "streams" && n === "message")`,
+      ),
+    );
     await t.inside(TITLE, `document.querySelector("#project [data-do=try]").click()`);
     const said = await t.until("its answer", () => t.inside(TITLE, `document.querySelector("#project [role=status]").textContent`));
     assert.match(said, /^Every method answered/);
@@ -135,8 +152,8 @@ export default async function (t, report) {
           if (!wanted) continue;
           const options = method.parameters.map((parameter) => /\w+(?:Options|Fields)\b/.exec(parameter.type.getText())?.[0]).find(Boolean);
           assert.ok(options, `${space}.${method.name.text}`);
-          // `q` is only another name for `query`.
-          const has = [...fieldsOf(options)].filter(([name]) => name !== "q").map(([name, optional]) => name + optional);
+          // `q` is only another name for `query` when Lua doesn't list it explicitly.
+          const has = [...fieldsOf(options)].filter(([name]) => name !== "q" || wanted.includes("q?")).map(([name, optional]) => name + optional);
           assert.deepEqual(has.sort(), wanted, `${space}.${method.name.text}`);
           compared++;
         }

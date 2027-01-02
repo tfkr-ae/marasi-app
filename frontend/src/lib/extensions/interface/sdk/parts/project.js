@@ -5,6 +5,8 @@ const METHODS = {
   documents: ["list", "get", "batch_get", "create", "update", "rename", "delete", "list_attachments", "get_attachment", "create_attachment", "delete_attachment"],
   settings: ["get", "get_all"],
   traffic: ["list", "get", "count", "get_metadata", "get_note", "highlight_labels", "set_highlight", "set_metadata", "set_note"],
+  websocket: ["list", "get", "get_by_request", "messages", "message"],
+  streams: ["messages", "message"],
   logbook: [
     ...["finding", "test_case"].flatMap((kind) => [`list_${kind}s`, ...["get", "create", "update", "delete", "link", "unlink"].map((verb) => `${verb}_${kind}`), `create_${kind}_artifact`]),
     "list_finding_retests",
@@ -17,7 +19,7 @@ const METHODS = {
   waypoints: ["list", "text", "resolve", "add", "update", "remove", "set_text"],
 };
 // Those with events of Marasi's to listen to.
-const LISTENING = ["documents", "traffic", "logbook", "launchpad"];
+const LISTENING = ["documents", "traffic", "websocket", "streams", "logbook", "launchpad"];
 
 export const project = (link) =>
   Object.fromEntries(

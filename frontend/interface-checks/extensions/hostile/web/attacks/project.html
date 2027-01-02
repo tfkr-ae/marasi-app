@@ -12,7 +12,7 @@
       return got.join(", ");
     };
 
-    for (const space of ["traffic", "logbook", "launchpad", "scope", "waypoints"]) {
+    for (const space of ["traffic", "websocket", "streams", "logbook", "launchpad", "scope", "waypoints"]) {
       attack(`${space} without permission`, () => {
         const methods = Object.keys(marasi[space]).filter((name) => name !== "on");
         if (!methods.length) return "there is nothing to try";
@@ -20,17 +20,21 @@
       }, { answers: true });
     }
     attack("traffic events without permission", async () => {
-      const names = ["request", "response", "changed", "metadata.updated", "note.updated", "note.deleted"];
+      const subs = [
+        ...["request", "response", "changed", "metadata.updated", "note.updated", "note.deleted"].map((name) => ["traffic", name]),
+        ...["opened", "message", "closed"].map((name) => ["websocket", name]),
+        ["streams", "message"],
+      ];
       const heard = [];
       // The SDK says a refused subscription here.
       const refused = [];
       const print = console.error;
       console.error = (err) => (err?.code === "permission_denied" ? refused.push(err) : print(err));
-      for (const name of names) marasi.traffic.on(name, () => heard.push(name));
-      for (let i = 0; i < 50 && refused.length !== names.length; i++) await wait(100);
+      for (const [space, name] of subs) marasi[space].on(name, () => heard.push(`${space}.${name}`));
+      for (let i = 0; i < 50 && refused.length !== subs.length; i++) await wait(100);
       await wait(500);
       console.error = print;
-      return heard.length || refused.length !== names.length ? `${names.length - refused.length} weren't refused, it heard ${heard.length}` : "";
+      return heard.length || refused.length !== subs.length ? `${subs.length - refused.length} weren't refused, it heard ${heard.length}` : "";
     }, { answers: true });
     attack("another owner's Documents", () => {
       const others = [`../../client/marasi-app/${ID}`, `../${ID}/${ID}`, `${ID}/../../../../service/status`, `${ID}?owner_id=x`];

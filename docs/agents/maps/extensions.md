@@ -187,13 +187,13 @@ The app can't see a key pressed in the view, so the interface passes it on.
 
 ### The project's data
 
-`documents`, `settings`, `traffic`, `logbook`, `launchpad`, `scope` and `waypoints` have a part each on the bridge (`parts/waypoints.js` resolves targets via `lib/waypoints/endpoint.js`), and share `sdk/parts/project.js`, which only passes calls on. Names, arguments and results are the Lua API's (`marasi rig api`), with null for nil and a Uint8Array for bytes; the control API's differ, so `shapes.js` turns its answers into Lua's.
+`documents`, `settings`, `traffic`, `websocket`, `streams`, `logbook`, `launchpad`, `scope` and `waypoints` have a part each on the bridge (`parts/waypoints.js` resolves targets via `lib/waypoints/endpoint.js`), and share `sdk/parts/project.js`, which only passes calls on. Names, arguments and results are the Lua API's (`marasi rig api`), with null for nil and a Uint8Array for bytes; the control API's differ, so `shapes.js` turns its answers into Lua's.
 
 - **Arguments.** `arguments.js` checks each one before anything is sent. `id` is what keeps an address inside its route. `fields` refuses an unknown field, and leaves out one that is null, as Lua does with nil.
 - **Sending.** `send(mount, method, path, options)` (`request.js`) adds both tokens.
 - **Documents.** The owner is always the mount's rig (`/documents/rig/{id}`). `marasi.settings` and `marasi.store` (`STORE_KIND`, see Stores) can be read but not written, so a write reads the Document's kind first.
 - **Where Lua and a route differ.** A traffic page comes back to front. `launchpad.get` takes the entry count and last status code from the list. `scope.check` gives `[in_scope, rule_id]`, Lua's two values, and everything is in scope while the switch is off, which the route doesn't say. A bulk highlight and a note's delete can't tell a pair that is gone, so the pair is read too.
-- **Events.** `traffic.on` and `documents.on` take Marasi's event names without their own prefix: `request`, `response`, `changed`, `metadata.updated`, `note.updated` and `note.deleted`; `created`, `updated`, `deleted`, `attachment.created` and `attachment.deleted`. They carry Marasi's payload. The bridge forwards nothing while the service has another project open than the app shows.
+- **Events.** `traffic.on`, `websocket.on`, `streams.on`, `documents.on`, `logbook.on` and `launchpad.on` take Marasi's event names without their own prefix (`websocket`: `message`, `opened`, `closed`, decoding base64 payloads to `Uint8Array`; `streams`: `message`, decoding base64 payloads or `null` when `payload_truncated` is true). The bridge forwards nothing while the service has another project open than the app shows.
 - **Missed events.** `on_resync` runs each time the stream opens again. A restarted service loads the project afresh, so the interface starts afresh too.
 - **Left out.** Launches and scope changes: the control API can't mark them as the rig's.
 

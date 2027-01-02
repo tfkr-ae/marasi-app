@@ -221,8 +221,10 @@
       "secrets",
       "settings",
       "state",
+      "streams",
       "traffic",
-      "waypoints"
+      "waypoints",
+      "websocket"
     ],
     "marasi.crypto": [
       "hmac_sha256",
@@ -309,7 +311,7 @@
       "uuid"
     ]
   },
-  "marasi": "v0.0.0-20270102014811-234f5edc5e49",
+  "marasi": "v0.0.0-20270102083858-d40a61ae002a",
   "types": {
     "RequestBuilder": [
       "add_header",
@@ -520,6 +522,10 @@
       "skip",
       "text"
     ],
+    "streams": [
+      "message",
+      "messages"
+    ],
     "traffic": [
       "count",
       "get",
@@ -552,6 +558,13 @@
       "set_text",
       "text",
       "update"
+    ],
+    "websocket": [
+      "get",
+      "get_by_request",
+      "list",
+      "message",
+      "messages"
     ],
     "wsmsg": [
       "compressed",

@@ -66,6 +66,20 @@ export const MARASI_API = {
                 returnType: "traffic",
                 details: "Stored traffic, its notes, metadata and highlights. Routes only."
             },
+            websocket: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "websocket",
+                details: "Stored WebSocket connections and messages. Routes only. Needs traffic:read."
+            },
+            streams: {
+                type: "method",
+                args: "()",
+                argLabel: "()",
+                returnType: "streams",
+                details: "Stored stream messages of streamed pairs (gRPC, gRPC-Web, Connect, SSE, NDJSON). Routes only. Needs traffic:read."
+            },
             logbook: {
                 type: "method",
                 args: "()",
@@ -902,6 +916,23 @@ export const TYPE_DEFINITIONS = {
             set_highlight: { args: '("${1:id}", ${2:3})', argLabel: "(str, int|nil)", returnType: "void", details: "Sets a highlight (1..8) on a stored request/response pair, or clears it when highlight is nil. Needs traffic:write." },
             set_metadata: { args: '("${1:id}", ${2:metadata_table})', argLabel: "(str, table)", returnType: "void", details: "Replaces the metadata of a stored request/response pair. Needs traffic:write." },
             set_note: { args: '("${1:id}", "${2:note}")', argLabel: "(str, str|nil)", returnType: "void", details: "Sets the note of a stored request/response pair, or clears it when note is nil or empty. Needs traffic:write." },
+        },
+    },
+
+    websocket: {
+        methods: {
+            get: { args: '("${1:connection_id}")', argLabel: "(str)", returnType: "table", vm: "routes", details: "Returns one stored WebSocket connection by its connection UUID. Needs traffic:read." },
+            get_by_request: { args: '("${1:request_id}")', argLabel: "(str)", returnType: "table", vm: "routes", details: "Returns the stored WebSocket connection opened by a traffic pair UUID. Needs traffic:read." },
+            list: { args: '({ limit = ${1:50} })', argLabel: "(table?)", returnType: "table", vm: "routes", details: "Lists stored WebSocket connections, newest first, with cursor pagination (limit 1..500, default 200). Returns { items, next_cursor }. Needs traffic:read." },
+            message: { args: '("${1:connection_id}", "${2:message_id}")', argLabel: "(str, str)", returnType: "table", vm: "routes", details: "Returns one stored WebSocket message in full, with its complete uncompressed payload as a binary-safe Lua string and metadata. Needs traffic:read." },
+            messages: { args: '("${1:connection_id}", { limit = ${2:50} })', argLabel: "(str, table?)", returnType: "table", vm: "routes", details: "Searches and lists stored messages of one WebSocket connection, newest first (limit 1..500, default 200). Returns { items, next_cursor, index }. Needs traffic:read." },
+        },
+    },
+
+    streams: {
+        methods: {
+            message: { args: '("${1:pair_id}", "${2:message_id}")', argLabel: "(str, str, table?)", returnType: "table", vm: "routes", details: "Returns one stored stream message with its decoded text form (text and form fields; nil when none). Needs traffic:read." },
+            messages: { args: '("${1:pair_id}", { limit = ${2:50} })', argLabel: "(str, table?)", returnType: "table", vm: "routes", details: "Searches and lists stored stream messages of one streamed pair, oldest first (limit 1..500, default 200). Returns { items, next_cursor, index }. Needs traffic:read." },
         },
     },
 

@@ -16,6 +16,8 @@
       shown.textContent = shown.dataset[what] = Number(shown.dataset[what]) + 1;
     };
     marasi.traffic.on("request", count("seen"));
+    marasi.websocket.on("message", () => {});
+    marasi.streams.on("message", () => {});
     marasi.documents.on("created", count("saved"));
     marasi.settings.on_change(() => {});
     marasi.logbook.on("finding.created", () => {});
@@ -33,7 +35,7 @@
       const label = await use("settings", "get", "label");
       await use("settings", "get_all");
       await use("traffic", "highlight_labels");
-      const { items } = await use("traffic", "list", { limit: 1 });
+      const { items } = await use("traffic", "list", { limit: 50 });
       if (!items.length) throw new Error("There is no traffic yet");
       const pair = items[0].id;
 
@@ -44,6 +46,21 @@
       await use("traffic", "set_highlight", pair, 3);
       await use("traffic", "set_metadata", pair, { ...metadata, label });
       await use("traffic", "set_note", pair, note ?? label);
+
+      const { items: wsConns } = await use("websocket", "list", { limit: 10 });
+      if (wsConns.length) {
+        const wsConn = wsConns[0];
+        await use("websocket", "get", wsConn.id);
+        await use("websocket", "get_by_request", wsConn.request_id);
+        const { items: wsMsgs } = await use("websocket", "messages", wsConn.id, { limit: 10, payload_prefix: 64 });
+        if (wsMsgs.length) await use("websocket", "message", wsConn.id, wsMsgs[0].id);
+      }
+
+      const streamedPair = items.find((item) => item.streamed);
+      if (streamedPair) {
+        const { items: stMsgs } = await use("streams", "messages", streamedPair.id, { limit: 10 });
+        if (stMsgs.length) await use("streams", "message", streamedPair.id, stMsgs[0].id);
+      }
 
       const doc = await use("documents", "create", "try", { name: label, body: { pair } });
       await use("documents", "update", doc.id, { body: { pair, seen: true }, if_match: doc.revision });

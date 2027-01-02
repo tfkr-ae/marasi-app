@@ -98,6 +98,29 @@ export const SDK_METHODS = {
       on: { type: "method", args: '("${1:request}", (${2:payload}) => {\n  ${3}\n})', detail: "(event, cb) -> Unsubscribe", info: "Subscribes to traffic events." },
     },
   },
+  websocket: {
+    type: "namespace",
+    detail: "WebSocket",
+    info: "Read stored WebSocket connections/messages and live events (traffic:read).",
+    children: {
+      list: { type: "method", args: "({ limit: ${1:50} })", detail: "(opts?) -> Promise<WebSocketConnectionPage>", info: "Lists stored WebSocket connections, newest first." },
+      get: { type: "method", args: '("${1:connection_id}")', detail: "(connection_id) -> Promise<WebSocketConnection>", info: "Gets one stored WebSocket connection by ID." },
+      get_by_request: { type: "method", args: '("${1:request_id}")', detail: "(request_id) -> Promise<WebSocketConnection>", info: "Gets the WebSocket connection opened by a traffic pair." },
+      messages: { type: "method", args: '("${1:connection_id}", { limit: ${2:50} })', detail: "(connection_id, opts?) -> Promise<WebSocketMessagePage>", info: "Searches and lists stored messages of a WebSocket connection." },
+      message: { type: "method", args: '("${1:connection_id}", "${2:message_id}")', detail: "(connection_id, message_id) -> Promise<WebSocketMessage>", info: "Gets one stored WebSocket message in full." },
+      on: { type: "method", args: '("${1:message}", (${2:payload}) => {\n  ${3}\n})', detail: "(event, cb) -> Unsubscribe", info: "Subscribes to live WebSocket events (message, opened, closed)." },
+    },
+  },
+  streams: {
+    type: "namespace",
+    detail: "Streams",
+    info: "Read stored stream messages (gRPC, gRPC-Web, Connect, SSE, NDJSON) and live events (traffic:read).",
+    children: {
+      messages: { type: "method", args: '("${1:pair_id}", { limit: ${2:50} })', detail: "(pair_id, opts?) -> Promise<StreamMessagePage>", info: "Searches and lists stored stream messages of a streamed pair." },
+      message: { type: "method", args: '("${1:pair_id}", "${2:message_id}")', detail: "(pair_id, message_id, opts?) -> Promise<StreamMessageWithText>", info: "Gets one stored stream message with its decoded text form." },
+      on: { type: "method", args: '("${1:message}", (${2:payload}) => {\n  ${3}\n})', detail: "(event, cb) -> Unsubscribe", info: "Subscribes to live stream_message events." },
+    },
+  },
   logbook: {
     type: "namespace",
     detail: "Logbook",

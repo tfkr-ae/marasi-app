@@ -14,7 +14,11 @@ const RETEST = "01980000-0000-7000-8000-000000000010";
 
 // The spec's table.
 const METHODS = {
-  "traffic:read": { traffic: ["list", "get", "count", "get_metadata", "get_note", "highlight_labels"] },
+  "traffic:read": {
+    traffic: ["list", "get", "count", "get_metadata", "get_note", "highlight_labels"],
+    websocket: ["list", "get", "get_by_request", "messages", "message"],
+    streams: ["messages", "message"],
+  },
   "traffic:write": { traffic: ["set_highlight", "set_metadata", "set_note"] },
   "logbook:read": { logbook: ["list_findings", "get_finding", "list_finding_retests", "get_finding_retest", "list_test_cases", "get_test_case", "get_artifact"] },
   "logbook:write": {
@@ -55,9 +59,9 @@ test("each method needs its own permission, and sends nothing without it", async
 
 test("the SDK has the spec's methods and no more", async (t) => {
   const { marasi } = await open(t);
-  for (const space of ["traffic", "logbook", "launchpad", "scope", "waypoints"]) {
+  for (const space of ["traffic", "websocket", "streams", "logbook", "launchpad", "scope", "waypoints"]) {
     const spec = GATED.filter((m) => m.space === space).map((m) => m.method);
-    assert.deepEqual(Object.keys(marasi[space]).sort(), [...spec, ...(["traffic", "logbook", "launchpad"].includes(space) ? ["on"] : [])].sort());
+    assert.deepEqual(Object.keys(marasi[space]).sort(), [...spec, ...(["traffic", "websocket", "streams", "logbook", "launchpad"].includes(space) ? ["on"] : [])].sort());
     assert.ok(Object.isFrozen(marasi[space]));
   }
 });
@@ -66,6 +70,8 @@ test("an id that isn't one reaches no other route", async (t) => {
   const kit = await open(t);
   const calls = [
     ["traffic", ["get", "get_metadata", "get_note", "set_highlight", "set_metadata", "set_note"]],
+    ["websocket", ["get", "get_by_request", "messages", "message"]],
+    ["streams", ["messages", "message"]],
     ["logbook", [
       "get_finding", "get_artifact", "update_finding", "delete_test_case", "link_finding", "create_finding_artifact", "delete_artifact",
       "list_finding_retests", "get_finding_retest", "create_finding_retest", "update_finding_retest", "delete_finding_retest", "link_finding_retest", "unlink_finding_retest",
@@ -86,18 +92,33 @@ test("an id that isn't one reaches no other route", async (t) => {
   assert.equal((await refusalOf(kit.marasi.logbook.link_finding_retest(FINDING, RETEST, "../x"))).code, "invalid_argument");
   assert.equal((await refusalOf(kit.marasi.logbook.unlink_finding_retest(FINDING, RETEST, "../x"))).code, "invalid_argument");
   assert.equal((await refusalOf(kit.marasi.launchpad.unlink(PAD, "../x"))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.websocket.message(PAIR, "../x"))).code, "invalid_argument");
+  assert.equal((await refusalOf(kit.marasi.streams.message(PAIR, "../x"))).code, "invalid_argument");
   assert.deepEqual(sentTo(kit), []);
 });
 
 test("arguments the Lua API refuses are refused, and say which", async (t) => {
   const kit = await open(t);
-  const { traffic, logbook, launchpad, scope, waypoints } = kit.marasi;
+  const { traffic, websocket, streams, logbook, launchpad, scope, waypoints } = kit.marasi;
   const wrong = [
     [() => traffic.list({ filter: "x" }), "unknown field filter, not one of: query, q, exclude, exclude_source, as_of, order_by, cursor, direction, limit"],
     [() => traffic.list({ limit: 501 }), "limit must be a whole number from 1 to 500"],
     [() => traffic.list({ direction: "up" }), 'direction must be "forward" or "backward"'],
     [() => traffic.list({ exclude_source: ["chrome"] }), 'each of exclude_source must be "armory" or "launchpad" or "rig"'],
     [() => traffic.list("host = 1"), "options must be an object"],
+    [() => websocket.list({ extra: 1 }), "unknown field extra, not one of: cursor, limit"],
+    [() => websocket.list({ cursor: "not-a-uuid" }), "cursor must be an id"],
+    [() => websocket.list({ limit: 501 }), "limit must be a whole number from 1 to 500"],
+    [() => websocket.messages(PAIR, { extra: 1 }), "unknown field extra, not one of: query, q, direction, cursor, limit, payload_prefix"],
+    [() => websocket.messages(PAIR, { direction: "request" }), 'direction must be "client" or "server"'],
+    [() => websocket.messages(PAIR, { payload_prefix: -1 }), "payload_prefix must be a whole number from 0 to 2147483647"],
+    [() => websocket.messages(PAIR, { limit: 0 }), "limit must be a whole number from 1 to 500"],
+    [() => streams.messages(PAIR, { extra: 1 }), "unknown field extra, not one of: query, q, direction, cursor, limit"],
+    [() => streams.messages(PAIR, { direction: "client" }), 'direction must be "request" or "response"'],
+    [() => streams.messages(PAIR, { cursor: "bad" }), "cursor must be an id"],
+    [() => streams.messages(PAIR, { limit: 501 }), "limit must be a whole number from 1 to 500"],
+    [() => streams.message(PAIR, OTHER, { extra: 1 }), "unknown field extra, not one of: form"],
+    [() => streams.message(PAIR, OTHER, { form: "json" }), 'form must be "named" or "protoscope"'],
     [() => traffic.set_highlight(PAIR, 9), "highlight must be a whole number from 1 to 8"],
     [() => traffic.set_metadata(PAIR, [1]), "metadata must be an object"],
     [() => traffic.set_metadata(PAIR, { at: new Map() }), "metadata must hold only what JSON can"],
@@ -544,4 +565,211 @@ test("logbook.on and launchpad.on forward live SSE events and enforce read permi
   kit.marasi.launchpad.on("created", () => {});
   await kit.marasi.log("in order");
   assert.deepEqual(errors, ["permission_denied", "permission_denied"]);
+});
+
+test("websocket reads normalize timestamps and payloads, support payload_prefix and direction, and forward live events", async (t) => {
+  const CONN = "01980000-0000-7000-8000-0000000000aa";
+  const MSG1 = "01980000-0000-7000-8000-0000000000b1";
+  const MSG2 = "01980000-0000-7000-8000-0000000000b2";
+  const bin = Uint8Array.from({ length: 256 }, (_, i) => i);
+  const rawConn = {
+    id: CONN,
+    request_id: PAIR,
+    state: "closed",
+    transport: "wss",
+    host: "ws.example.com",
+    path: "/chat",
+    started_at: "2027-01-02T10:00:00.25+04:00",
+    closed_at: "2027-01-02T10:05:00+04:00",
+    close_code: 1000,
+    close_reason: "normal",
+    deflate: { server_no_context_takeover: true, client_no_context_takeover: false, server_max_window_bits: 15, client_max_window_bits: 15 },
+    removed_extensions: ["permessage-bzip2"],
+    message_count: 2,
+  };
+  const rawMsg = {
+    id: MSG1,
+    connection_id: CONN,
+    request_id: PAIR,
+    direction: "server",
+    opcode: 2,
+    frame_count: 1,
+    compressed: false,
+    payload: Buffer.from(bin).toString("base64"),
+    is_binary: true,
+    created_at: "2027-01-02T10:01:00.123456+04:00",
+    metadata: { tag: "bin" },
+  };
+  const kit = await open(t, {
+    "GET /websocket": () => ({ items: [rawConn], next_cursor: null }),
+    [`GET /websocket/${CONN}`]: () => rawConn,
+    [`GET /traffic/${PAIR}/websocket`]: () => rawConn,
+    [`GET /websocket/${CONN}/message`]: (query) => {
+      if (query.payload_prefix !== undefined) {
+        const pref = Number(query.payload_prefix);
+        return {
+          items: [{ ...rawMsg, payload: Buffer.from(bin.slice(0, pref)).toString("base64"), payload_size: bin.length, payload_truncated: bin.length > pref }],
+          next_cursor: MSG2,
+          index: { complete: true },
+        };
+      }
+      return { items: [rawMsg], next_cursor: null, index: { complete: true } };
+    },
+    [`GET /websocket/${CONN}/message/${MSG1}`]: () => rawMsg,
+  });
+  const { websocket } = kit.marasi;
+
+  const expectedConn = { ...rawConn, started_at: "2027-01-02T06:00:00.25Z", closed_at: "2027-01-02T06:05:00Z" };
+  assert.deepEqual(await websocket.list({ limit: 10, cursor: CONN }), { items: [expectedConn], next_cursor: null });
+  assert.deepEqual(sentTo(kit).at(-1).query, { limit: 10, cursor: CONN });
+  assert.deepEqual(await websocket.get(CONN), expectedConn);
+  assert.deepEqual(await websocket.get_by_request(PAIR), expectedConn);
+
+  const page = await websocket.messages(CONN, { query: 'direction = "server"', direction: "server", limit: 20 });
+  assert.deepEqual(sentTo(kit).at(-1).query, { q: 'direction = "server"', direction: "server", limit: 20 });
+  assert.equal(page.items.length, 1);
+  assert.ok(page.items[0].payload instanceof Uint8Array);
+  assert.deepEqual(page.items[0].payload, bin);
+  assert.equal(page.items[0].created_at, "2027-01-02T06:01:00.123456Z");
+  assert.equal("payload_size" in page.items[0], false);
+  assert.equal("payload_truncated" in page.items[0], false);
+
+  const prefixed = await websocket.messages(CONN, { q: "bin", payload_prefix: 4 });
+  assert.deepEqual(sentTo(kit).at(-1).query, { q: "bin", payload_prefix: 4 });
+  assert.deepEqual(prefixed.items[0].payload, bin.slice(0, 4));
+  assert.equal(prefixed.items[0].payload_size, 256);
+  assert.equal(prefixed.items[0].payload_truncated, true);
+  assert.equal(prefixed.next_cursor, MSG2);
+
+  const zeroPrefixed = await websocket.messages(CONN, { payload_prefix: 0 });
+  assert.deepEqual(sentTo(kit).at(-1).query, { payload_prefix: 0 });
+  assert.deepEqual(zeroPrefixed.items[0].payload, new Uint8Array());
+  assert.equal(zeroPrefixed.items[0].payload_size, 256);
+  assert.equal(zeroPrefixed.items[0].payload_truncated, true);
+
+  const full = await websocket.message(CONN, MSG1);
+  assert.deepEqual(full.payload, bin);
+  assert.equal("payload_size" in full, false);
+
+  // Live events: opened, message (with base64 -> Uint8Array), closed.
+  const heard = [];
+  const offOpened = websocket.on("opened", (d) => heard.push(["opened", d]));
+  const offMessage = websocket.on("message", (d) => heard.push(["message", d]));
+  const offClosed = websocket.on("closed", (d) => heard.push(["closed", d]));
+  await kit.marasi.log("in order");
+
+  kit.service.emit("websocket.opened", { ...rawConn, state: "open", closed_at: null });
+  kit.service.emit("websocket.message", {
+    ...rawMsg,
+    payload: Buffer.from("hello").toString("base64"),
+    payload_size: 1024,
+    payload_truncated: true,
+  });
+  kit.service.emit("websocket.closed", rawConn);
+  await kit.marasi.log("in order");
+
+  assert.equal(heard.length, 3);
+  assert.equal(heard[0][0], "opened");
+  assert.equal(heard[0][1].state, "open");
+  assert.equal(heard[1][0], "message");
+  assert.ok(heard[1][1].payload instanceof Uint8Array);
+  assert.equal(Buffer.from(heard[1][1].payload).toString("utf8"), "hello");
+  assert.equal(heard[1][1].payload_size, 1024);
+  assert.equal(heard[1][1].payload_truncated, true);
+  assert.equal(heard[2][0], "closed");
+  assert.equal(heard[2][1].close_code, 1000);
+
+  for (const off of [offOpened, offMessage, offClosed]) off();
+  await kit.marasi.log("in order");
+  assert.equal(kit.service.listeners("websocket.opened"), 0);
+  assert.equal(kit.service.listeners("websocket.message"), 0);
+  assert.equal(kit.service.listeners("websocket.closed"), 0);
+
+  // Permission enforcement on websocket.on.
+  const errors = [];
+  kit.win.console.error = (err) => errors.push(err.code);
+  kit.summary.permissions = [];
+  await kit.extensions.reload();
+  websocket.on("message", () => {});
+  await kit.marasi.log("in order");
+  assert.deepEqual(errors, ["permission_denied"]);
+});
+
+test("streams reads normalize timestamps, payloads, text/form, and forward live stream_message events", async (t) => {
+  const MSG1 = "01980000-0000-7000-8000-0000000000c1";
+  const MSG2 = "01980000-0000-7000-8000-0000000000c2";
+  const bytes = Uint8Array.from([0x0a, 0x05, 0x68, 0x65, 0x6c, 0x6c, 0x6f]);
+  const rawMsg = {
+    id: MSG1,
+    pair_id: PAIR,
+    direction: "response",
+    framing: "grpc",
+    flags: 0,
+    payload: Buffer.from(bytes).toString("base64"),
+    compressed: false,
+    created_at: "2027-01-02T11:00:00.5+04:00",
+    metadata: { codec: "proto" },
+  };
+  const kit = await open(t, {
+    [`GET /stream/${PAIR}/message`]: () => ({ items: [rawMsg], next_cursor: MSG2, index: { complete: true } }),
+    [`GET /stream/${PAIR}/message/${MSG1}`]: (query) => ({
+      ...rawMsg,
+      text: query.form === "protoscope" ? '1: {"hello"}' : 'msg: "hello"',
+      form: query.form ?? "named",
+    }),
+  });
+  const { streams } = kit.marasi;
+
+  const page = await streams.messages(PAIR, { query: 'framing = "grpc"', direction: "response", cursor: MSG1, limit: 25 });
+  assert.deepEqual(sentTo(kit).at(-1).query, { q: 'framing = "grpc"', direction: "response", cursor: MSG1, limit: 25 });
+  assert.equal(page.items.length, 1);
+  assert.ok(page.items[0].payload instanceof Uint8Array);
+  assert.deepEqual(page.items[0].payload, bytes);
+  assert.equal(page.items[0].created_at, "2027-01-02T07:00:00.5Z");
+  assert.equal(page.next_cursor, MSG2);
+  assert.deepEqual(page.index, { complete: true });
+
+  const named = await streams.message(PAIR, MSG1);
+  assert.deepEqual(sentTo(kit).at(-1).query, {});
+  assert.equal(named.text, 'msg: "hello"');
+  assert.equal(named.form, "named");
+  assert.deepEqual(named.payload, bytes);
+
+  const proto = await streams.message(PAIR, MSG1, { form: "protoscope" });
+  assert.deepEqual(sentTo(kit).at(-1).query, { form: "protoscope" });
+  assert.equal(proto.text, '1: {"hello"}');
+  assert.equal(proto.form, "protoscope");
+
+  // Live stream_message events: full bytes, empty bytes, and truncated (payload: null).
+  const heard = [];
+  const off = streams.on("message", (d) => heard.push(d));
+  await kit.marasi.log("in order");
+
+  kit.service.emit("stream_message", { ...rawMsg, payload_truncated: false });
+  kit.service.emit("stream_message", { ...rawMsg, id: MSG2, payload: "", payload_truncated: false });
+  kit.service.emit("stream_message", { ...rawMsg, id: MSG2, payload: null, payload_truncated: true });
+  await kit.marasi.log("in order");
+
+  assert.equal(heard.length, 3);
+  assert.ok(heard[0].payload instanceof Uint8Array);
+  assert.deepEqual(heard[0].payload, bytes);
+  assert.equal(heard[0].payload_truncated, false);
+  assert.ok(heard[1].payload instanceof Uint8Array);
+  assert.deepEqual(heard[1].payload, new Uint8Array());
+  assert.equal(heard[1].payload_truncated, false);
+  assert.equal(heard[2].payload, null);
+  assert.equal(heard[2].payload_truncated, true);
+
+  off();
+  await kit.marasi.log("in order");
+  assert.equal(kit.service.listeners("stream_message"), 0);
+
+  // Permission enforcement on streams.on.
+  const errors = [];
+  kit.win.console.error = (err) => errors.push(err.code);
+  kit.summary.permissions = [];
+  await kit.extensions.reload();
+  streams.on("message", () => {});
+  await kit.marasi.log("in order");
+  assert.deepEqual(errors, ["permission_denied"]);
 });

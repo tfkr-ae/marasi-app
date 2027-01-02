@@ -114,7 +114,7 @@ function resolveType(expression, api = MARASI_API, types = TYPE_DEFINITIONS) {
     if (lower === "scope" || lower.endsWith("scope")) return "scope.Scope";
     if (lower === "regexp" || lower.endsWith("regexp")) return "regexp.Regexp";
 
-    for (const handle of ["documents", "launchpad", "logbook", "secrets", "settings", "state", "traffic", "waypoints"]) {
+    for (const handle of ["documents", "launchpad", "logbook", "secrets", "settings", "state", "streams", "traffic", "waypoints", "websocket"]) {
         if (lower.endsWith(handle)) return handle;
     }
 
