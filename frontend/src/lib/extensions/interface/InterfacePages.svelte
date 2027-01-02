@@ -1,24 +1,32 @@
+<script context="module">
+	// Survives `{#key $pagesKey}` remounts so an in-flight redirect isn't fired twice.
+	let pendingRedirect = null;
+</script>
+
 <script>
 	// The interfaces opened in this project, the one at `path` on screen and
 	// the others hidden. Each mounts on its first visit, or by itself when it
 	// starts with the project, and stays until its extension is turned off or
 	// removed; a new version, or other permissions, mount afresh. The layout
 	// mounts this once per project, when it is open.
+	import { goto } from "$app/navigation";
 	import { onDestroy } from "svelte";
 	import { Command, FolderCog, RotateCw } from "lucide-svelte";
 	import MarasiMenu from "../../components/MarasiMenu/MarasiMenu.svelte";
 	import { useMenuActions } from "../../keybindings/app.js";
 	import { goToRoute } from "../../navigation.js";
+	import { connectionStore } from "../../../stores/connectionStore.js";
 	import { extensionInterfaces } from "../../../stores/extensionInterfacesStore.js";
+	import { extensionManifests } from "../../../stores/extensionManifestsStore.js";
 	import { extensionsStore } from "../../../stores/extensionsStore.js";
 	import { interfaceCommands } from "../../../stores/interfaceCommandsStore.js";
 	import { interfacesAllowed } from "../../../stores/interfacesAllowedStore.js";
 	import { interfaceStarts } from "../../../stores/interfaceStartsStore.js";
 	import { startsWithProject } from "../../../stores/createInterfaceStarts.js";
-	import { INTERFACES_OFF, STATUS } from "../extensionText.js";
+	import { pagesKey } from "../../../stores/projectStore.js";
 	import InterfacePage from "./InterfacePage.svelte";
 	import { hostFor, interfaceHost } from "./rehost.js";
-	import { interfaceIdOf } from "./route.js";
+	import { interfaceRoute, routeContextKey } from "./routeFollow.js";
 
 	export let path;
 
@@ -27,7 +35,40 @@
 	const seen = new Set();
 	const pages = {};
 
-	$: id = interfaceIdOf(path);
+	$: resolution = interfaceRoute.resolve({
+		path,
+		allowed: $interfacesAllowed,
+		connection: $connectionStore,
+		loaded: $extensionsStore.loaded,
+		installed: $extensionsStore.installed,
+		manifests: $extensionManifests,
+		context: routeContextKey({
+			session: $connectionStore.session,
+			pagesKey: $pagesKey,
+			project: $extensionsStore.project,
+		}),
+	});
+	$: id = resolution.id;
+	$: ext = resolution.ext;
+	$: missing = resolution.missing;
+	$: if (!resolution.redirectTo) pendingRedirect = null;
+	$: if (resolution.redirectTo) followRedirect(resolution.redirectTo);
+
+	function followRedirect(target) {
+		if (!target || target === path || pendingRedirect === target) return;
+		pendingRedirect = target;
+		// Microtask avoids calling SvelteKit's goto synchronously during mount/remount.
+		Promise.resolve()
+			.then(() => {
+				if (pendingRedirect !== target) return;
+				return goto(target, { replaceState: true, noScroll: true, keepFocus: true });
+			})
+			.catch((err) => console.error("Following rig interface across switch failed:", err))
+			.finally(() => {
+				if (pendingRedirect === target) pendingRedirect = null;
+			});
+	}
+
 	$: slotId = $interfaceHost?.id ?? null;
 	$: entry = $extensionInterfaces.find((e) => e.id === id);
 	interfaceStarts.read();
@@ -35,19 +76,16 @@
 	$: if (slotId) seen.add(slotId);
 	// Whether its approval agreed to that, InterfacePage finds out: until then it only waits.
 	$: starting = $extensionInterfaces.filter((e) => e.background && startsWithProject($interfaceStarts, e.packageId, true)).map((e) => e.id);
-	$: visited = visitedNow($interfacesAllowed ? $extensionsStore.installed : [], [id, slotId, ...starting]);
+	$: visited = visitedNow($interfacesAllowed && !resolution.loading ? $extensionsStore.installed : [], [id, slotId, ...starting]);
 	// Once it is off, or interfaces are, it has to be visited again.
 	function visitedNow(installed, now) {
 		const running = installed.filter((e) => e.status === "enabled").map((e) => e.id);
 		return new Set(running.filter((e) => visited.has(e) || now.includes(e)));
 	}
 	$: mounted = $extensionInterfaces.filter((e) => visited.has(e.id));
-	// Why there is nothing at `path`, once that is known.
-	$: ext = $extensionsStore.installed.find((e) => e.id === id);
-	$: missing = !$interfacesAllowed ? INTERFACES_OFF : !$extensionsStore.loaded || ext?.status === "enabled" ? "" : ext ? `${ext.name}: ${STATUS[ext.status].label}` : "Rig is gone";
 
 	function manage() {
-		if (ext) extensionsStore.select(id, "overview");
+		if (ext) extensionsStore.select(ext.id, "overview");
 		goToRoute("/extensions");
 	}
 	const baseMenu = [
